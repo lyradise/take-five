@@ -4202,6 +4202,8 @@ if (subcommand === "shop") {
         }
 
         if (componentInteraction.isButton()) {
+          await componentInteraction.deferUpdate();
+
           if (componentInteraction.customId === "catalog-prev") {
             currentPage = Math.max(0, currentPage - 1);
           } else if (componentInteraction.customId === "catalog-next") {
@@ -4210,7 +4212,7 @@ if (subcommand === "shop") {
 
           const view = await buildCatalogGridView(currentPage);
           currentPage = view.safePage;
-          await componentInteraction.update({
+          await componentInteraction.editReply({
             embeds: view.embeds,
             files: view.files,
             components: view.components,
