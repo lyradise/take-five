@@ -1,3 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
 export type StarterCard = {
   id: string;
   name: string;
@@ -6,61 +10,151 @@ export type StarterCard = {
   song: string;
   stars: 1 | 2 | 3 | 4 | 5;
   imageFile: string;
+  special?: boolean;
 };
 
-export const starterCards: StarterCard[] = [
-  {
-    id: "laufey-bewitched-from-the-start",
-    name: "Laufey — From The Start",
-    artist: "Laufey",
-    album: "Bewitched",
-    song: "From The Start",
-    stars: 1,
-    imageFile: "laufey-from-the-start.jpg",
-  },
-  {
-    id: "laufey-bewitched-promise",
-    name: "Laufey — Promise",
-    artist: "Laufey",
-    album: "Bewitched",
-    song: "Promise",
-    stars: 3,
-    imageFile: "laufey-promise.jpg",
-  },
-  {
-    id: "laufey-bewitched-bewitched",
-    name: "Laufey — Bewitched",
-    artist: "Laufey",
-    album: "Bewitched",
-    song: "Bewitched",
-    stars: 5,
-    imageFile: "laufey-bewitched.jpg",
-  },
-  {
-    id: "clairo-immunity-alewife",
-    name: "Clairo — Alewife",
-    artist: "Clairo",
-    album: "Immunity",
-    song: "Alewife",
-    stars: 1,
-    imageFile: "clairo-alewife.jpg",
-  },
-  {
-    id: "clairo-immunity-bags",
-    name: "Clairo — Bags",
-    artist: "Clairo",
-    album: "Immunity",
-    song: "Bags",
-    stars: 2,
-    imageFile: "clairo-bags.jpg",
-  },
-  {
-    id: "clairo-immunity-sofia",
-    name: "Clairo — Sofia",
-    artist: "Clairo",
-    album: "Immunity",
-    song: "Sofia",
-    stars: 4,
-    imageFile: "clairo-sofia.jpg",
-  },
-];
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const cardsDir = path.resolve(__dirname, "../../assets/cards");
+
+const ARTIST_FIXES: Record<string, string> = {
+  "beyonc": "Beyoncé",
+  "alvin-the-chipmunks": "Alvin & The Chipmunks",
+  "laufey": "Laufey",
+  "clairo": "Clairo",
+  "beabadoobee": "beabadoobee",
+  "arctic-monkeys": "Arctic Monkeys",
+  "gracie-abrams": "Gracie Abrams",
+  "the-strokes": "The Strokes",
+  "olivia-rodrigo": "Olivia Rodrigo",
+  "john-williams": "John Williams",
+  "various-artists": "Various Artists",
+};
+
+function titleize(slug: string): string {
+  return slug
+    .replace(/-s-/g, "'s ")
+    .replace(/-s$/g, "'s")
+    .split("-")
+    .filter(Boolean)
+    .map((w) => (ARTIST_FIXES[w] ? ARTIST_FIXES[w] : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
+function buildCardsFromDisk(): StarterCard[] {
+  if (!fs.existsSync(cardsDir)) return [];
+  const files = fs
+    .readdirSync(cardsDir)
+    .filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f))
+    .sort();
+
+  const masteryByKey = new Map<string, { file: string; ts: number }>();
+  const regularFiles: string[] = [];
+
+  for (const file of files) {
+    const base = file.replace(/\.[^.]+$/, "");
+    const m = base.match(/^album-mastery-(.+)-mastery-(\d+)$/);
+    if (m) {
+      const prefix = m[1];
+      const ts = Number(m[2]);
+      const existing = masteryByKey.get(prefix);
+      if (!existing || ts > existing.ts) {
+        masteryByKey.set(prefix, { file, ts });
+      }
+    } else {
+      regularFiles.push(file);
+    }
+  }
+
+  const knownArtists = Object.keys(ARTIST_FIXES).sort((a, b) => b.length - a.length);
+  const splitArtistAlbum = (slug: string): [string, string] => {
+    for (const a of knownArtists) {
+      if (slug.startsWith(a + "-")) return [a, slug.slice(a.length + 1)];
+    }
+    const parts = slug.split("-");
+    return parts.length >= 3
+      ? [parts.slice(0, 2).join("-"), parts.slice(2).join("-")]
+      : [parts[0] ?? slug, parts.slice(1).join("-")];
+  };
+
+  const pairs: Array<{ artistSlug: string; albumSlug: string; artist: string; album: string }> = [];
+  const cards: StarterCard[] = [];
+
+  for (const [prefix, info] of masteryByKey) {
+    const [artistSlug, albumSlug] = splitArtistAlbum(prefix);
+    const artist = ARTIST_FIXES[artistSlug] ?? titleize(artistSlug);
+    const album = titleize(albumSlug);
+    pairs.push({ artistSlug, albumSlug, artist, album });
+    cards.push({
+      id: `album-mastery-${prefix}`,
+      name: `${artist} — ${album} (Album Card)`,
+      artist,
+      album,
+      song: `${album} (Album Card)`,
+      stars: 5,
+      imageFile: info.file,
+      special: true,
+    });
+  }
+
+  pairs.sort((a, b) => (b.artistSlug.length + b.albumSlug.length) - (a.artistSlug.length + a.albumSlug.length));
+
+  const songMap = new Map<string, { card: StarterCard; ts: number }>();
+
+  for (const file of regularFiles) {
+    const base = file.replace(/\.[^.]+$/, "");
+    let clean = base;
+    let ts = 0;
+    const editMatch = base.match(/^(.+?)-edit-(.+)-(\d{10,})$/);
+    if (editMatch) {
+      clean = `${editMatch[1]}-${editMatch[2]}`;
+      ts = Number(editMatch[3]);
+    }
+
+    let artist = "";
+    let album = "";
+    let songSlug = "";
+
+    const matchedPair = pairs.find((p) => clean.startsWith(`${p.artistSlug}-${p.albumSlug}-`));
+    if (matchedPair) {
+      artist = matchedPair.artist;
+      album = matchedPair.album;
+      songSlug = clean.slice(`${matchedPair.artistSlug}-${matchedPair.albumSlug}-`.length);
+    } else {
+      const artistPair = pairs.find((p) => clean.startsWith(`${p.artistSlug}-`));
+      if (artistPair) {
+        artist = artistPair.artist;
+        album = artistPair.album;
+        songSlug = clean.slice(`${artistPair.artistSlug}-`.length);
+      } else {
+        const [aSlug, rest] = splitArtistAlbum(clean);
+        artist = ARTIST_FIXES[aSlug] ?? titleize(aSlug);
+        const parts = rest.split("-");
+        album = titleize(parts[0] || "Single");
+        songSlug = parts.slice(1).join("-") || parts[0] || clean;
+      }
+    }
+
+    const song = titleize(songSlug);
+    const id = `${artist}-${album}-${song}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const existing = songMap.get(id);
+    if (!existing || ts >= existing.ts) {
+      songMap.set(id, {
+        ts,
+        card: {
+          id,
+          name: `${artist} — ${song}`,
+          artist,
+          album,
+          song,
+          stars: 1,
+          imageFile: file,
+        },
+      });
+    }
+  }
+
+  for (const { card } of songMap.values()) cards.push(card);
+  return cards;
+}
+
+export const starterCards: StarterCard[] = buildCardsFromDisk();
