@@ -41,7 +41,11 @@ function titleize(slug: string): string {
 }
 
 function buildCardsFromDisk(): StarterCard[] {
-  if (!fs.existsSync(cardsDir)) return [];
+  if (!fs.existsSync(cardsDir)) {
+    console.warn("Cards directory not found:", cardsDir);
+    return [];
+  }
+
   const files = fs
     .readdirSync(cardsDir)
     .filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f))
@@ -54,8 +58,8 @@ function buildCardsFromDisk(): StarterCard[] {
     const base = file.replace(/\.[^.]+$/, "");
     const m = base.match(/^album-mastery-(.+)-mastery-(\d+)$/);
     if (m) {
-      const prefix = m[1];
-      const ts = Number(m[2]);
+      const [, prefix = "", tsStr = "0"] = m;
+      const ts = Number(tsStr);
       const existing = masteryByKey.get(prefix);
       if (!existing || ts > existing.ts) {
         masteryByKey.set(prefix, { file, ts });
@@ -71,9 +75,10 @@ function buildCardsFromDisk(): StarterCard[] {
       if (slug.startsWith(a + "-")) return [a, slug.slice(a.length + 1)];
     }
     const parts = slug.split("-");
-    return parts.length >= 3
-      ? [parts.slice(0, 2).join("-"), parts.slice(2).join("-")]
-      : [parts[0] ?? slug, parts.slice(1).join("-")];
+    if (parts.length >= 3) {
+      return [parts.slice(0, 2).join("-"), parts.slice(2).join("-")];
+    }
+    return [parts.at(0) ?? slug, parts.slice(1).join("-")];
   };
 
   const pairs: Array<{ artistSlug: string; albumSlug: string; artist: string; album: string }> = [];
@@ -106,8 +111,9 @@ function buildCardsFromDisk(): StarterCard[] {
     let ts = 0;
     const editMatch = base.match(/^(.+?)-edit-(.+)-(\d{10,})$/);
     if (editMatch) {
-      clean = `${editMatch[1]}-${editMatch[2]}`;
-      ts = Number(editMatch[3]);
+      const [, head = "", tail = "", tsStr = "0"] = editMatch;
+      clean = `${head}-${tail}`;
+      ts = Number(tsStr);
     }
 
     let artist = "";
@@ -129,8 +135,8 @@ function buildCardsFromDisk(): StarterCard[] {
         const [aSlug, rest] = splitArtistAlbum(clean);
         artist = ARTIST_FIXES[aSlug] ?? titleize(aSlug);
         const parts = rest.split("-");
-        album = titleize(parts[0] || "Single");
-        songSlug = parts.slice(1).join("-") || parts[0] || clean;
+        album = titleize(parts.at(0) ?? "Single");
+        songSlug = parts.slice(1).join("-") || parts.at(0) || clean;
       }
     }
 
@@ -154,6 +160,7 @@ function buildCardsFromDisk(): StarterCard[] {
   }
 
   for (const { card } of songMap.values()) cards.push(card);
+  console.info(`Auto-loaded ${cards.length} cards from ${cardsDir}`);
   return cards;
 }
 
