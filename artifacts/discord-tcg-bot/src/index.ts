@@ -1407,8 +1407,8 @@ function buildMergeMenuView(
         getCollection(initiator.id),
         getCollection(target.id),
       ]);
-      const initiatorCards = rawInitiatorCards.filter((c) => !c.special);
-      const targetCards = rawTargetCards.filter((c) => !c.special);
+      const initiatorCards = rawInitiatorCards.filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
+      const targetCards = rawTargetCards.filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
       if (initiatorCards.length === 0) {
       await interaction.editReply(
       "You don't have any cards to trade yet! Use /tcg open first.",
@@ -4076,7 +4076,7 @@ if (subcommand === "shop") {
       ]);
 
       const catalog = allCatalog.filter((c) => {
-        if (c.special) return false;
+        if (c.special || c.imageFile?.startsWith("album-mastery-")) return false;
         const matchesArtist =
           !artistFilter ||
           c.artist.toLowerCase() === artistFilter.toLowerCase() ||
@@ -4354,7 +4354,7 @@ async function start() {
     ) {
       const focusedOption = interaction.options.getFocused(true);
       const focused = focusedOption.value.trim().toLowerCase();
-      const allCards = (await getSortedCatalog()).filter((c) => !c.special);
+      const allCards = (await getSortedCatalog()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
       if (focusedOption.name === "album") {
         const selectedArtist = interaction.options.getString("artist")?.trim().toLowerCase();
         const filteredByArtist = selectedArtist
