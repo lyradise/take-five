@@ -4414,3 +4414,6 @@ async function start() {
       await closeDatabase();
       process.exitCode = 1;
       });
+
+import http from "node:http";
+http.createServer((_, res) => res.end("OK")).listen(process.env.PORT || 3000);
