@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 export type StarterCard = {
   id: string;
@@ -13,8 +12,7 @@ export type StarterCard = {
   special?: boolean;
 };
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const cardsDir = path.resolve(__dirname, "../../assets/cards");
+const cardsDir = path.resolve(process.cwd(), "assets/cards");
 
 const ARTIST_FIXES: Record<string, string> = {
   "beyonc": "Beyoncé",
