@@ -4258,10 +4258,14 @@ if (subcommand === "shop") {
       }
 
 async function start() {
-      for (const card of starterCards) {
-      await access(cardImagePath(card.imageFile));
-      }
-      await initializeGameData();
+  console.info("1. Checking starter card assets...");
+  for (const card of starterCards) {
+    await access(cardImagePath(card.imageFile));
+  }
+  console.info("2. Initializing database...");
+  await initializeGameData();
+  console.info("3. Logging into Discord...");
+
       client.on(Events.InteractionCreate, async (interaction) => {
       if (interaction.isAutocomplete()) {
     if (interaction.commandName === "givecard") {
