@@ -17,6 +17,7 @@ const cardsDir = path.resolve(process.cwd(), "assets/cards");
 const ARTIST_FIXES: Record<string, string> = {
   "beyonc": "Beyoncé",
   "alvin-the-chipmunks": "Alvin & The Chipmunks",
+  "ariana-grande": "Ariana Grande",
   "laufey": "Laufey",
   "clairo": "Clairo",
   "beabadoobee": "beabadoobee",
@@ -118,8 +119,15 @@ function buildCardsFromDisk(): StarterCard[] {
     let album = "";
     let songSlug = "";
 
+    const xmasIdx = clean.indexOf("-christmas-collection-");
     const matchedPair = pairs.find((p) => clean.startsWith(`${p.artistSlug}-${p.albumSlug}-`));
-    if (matchedPair) {
+
+    if (xmasIdx !== -1) {
+      const aSlug = clean.slice(0, xmasIdx);
+      artist = ARTIST_FIXES[aSlug] ?? titleize(aSlug);
+      album = "Christmas Collection";
+      songSlug = clean.slice(xmasIdx + "-christmas-collection-".length);
+    } else if (matchedPair) {
       artist = matchedPair.artist;
       album = matchedPair.album;
       songSlug = clean.slice(`${matchedPair.artistSlug}-${matchedPair.albumSlug}-`.length);
