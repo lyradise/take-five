@@ -1,5 +1,6 @@
 import { ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
-process.env.FONTCONFIG_FILE = "/home/runner/workspace/artifacts/discord-tcg-bot/assets/fonts/fonts.conf";
+import { fileURLToPath } from "node:url";
+process.env.FONTCONFIG_FILE = fileURLToPath(new URL("../assets/fonts/fonts.conf", import.meta.url));
 import sharp from "sharp";
 import {
   ActionRowBuilder,
@@ -16,7 +17,6 @@ import {
 } from "discord.js";
 import { access, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { starterCards } from "./data/cards";
 import {
   addCreditsAdmin,
@@ -72,6 +72,9 @@ if (!token) {
 }
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+import { createServer } from "node:http";
+createServer((_, res) => { res.writeHead(200); res.end("OK"); }).listen(process.env.PORT || 8000);
+
 const cardAssetDirectory = fileURLToPath(
   new URL("../assets/cards/", import.meta.url),
 );
