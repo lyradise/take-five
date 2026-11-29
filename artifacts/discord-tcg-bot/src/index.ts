@@ -4404,6 +4404,7 @@ async function start() {
       });
       client.rest.on("rateLimited", (info) => console.warn("Discord REST rate-limited:", info));
       client.on("error", (err) => console.error("Discord client error:", err));
+      client.on("debug", (m) => { if (/429|Gateway|Ready|Shard|WS|Session|Token|Error/i.test(m)) console.info("[discord]", m); })
       await client.login(token);
       }
       for (const signal of ["SIGINT", "SIGTERM"] as const) {
