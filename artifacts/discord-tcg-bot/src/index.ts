@@ -4076,6 +4076,7 @@ if (subcommand === "shop") {
       ]);
 
       const catalog = allCatalog.filter((c) => {
+        if (c.special) return false;
         const matchesArtist =
           !artistFilter ||
           c.artist.toLowerCase() === artistFilter.toLowerCase() ||
@@ -4103,6 +4104,7 @@ if (subcommand === "shop") {
       const catalogPageSize = 15; // 5 columns x 3 rows visual grid
       let currentPage = 0;
 
+      const pageAttachmentCache = new Map<number, AttachmentBuilder>();
       const buildCatalogGridView = async (
         pageIndex: number,
         disabled: boolean = false,
@@ -4112,7 +4114,11 @@ if (subcommand === "shop") {
         const start = safePage * catalogPageSize;
         const pageItems = catalog.slice(start, start + catalogPageSize);
 
-        const gridAttachment = await buildCatalogGridImage(pageItems);
+        let gridAttachment = pageAttachmentCache.get(safePage);
+        if (!gridAttachment) {
+          gridAttachment = await buildCatalogGridImage(pageItems);
+          pageAttachmentCache.set(safePage, gridAttachment);
+        }
 
         const lines = pageItems.map((card, idx) => {
           const num = start + idx + 1;
@@ -4222,10 +4228,14 @@ if (subcommand === "shop") {
 
       collector.on("end", async () => {
         try {
-          const expired = await buildCatalogGridView(currentPage, true);
-          await interaction.editReply({
-            components: expired.components,
-          });
+          const totalPages = Math.max(1, Math.ceil(catalog.length / catalogPageSize));
+          if (totalPages > 1) {
+            const disabledRow = new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+              new ButtonBuilder().setCustomId("catalog-prev").setLabel("◀ Previous").setStyle(ButtonStyle.Secondary).setDisabled(true),
+              new ButtonBuilder().setCustomId("catalog-next").setLabel("Next ▶").setStyle(ButtonStyle.Secondary).setDisabled(true),
+            );
+            await interaction.editReply({ components: [disabledRow] });
+          }
         } catch {
           // Ignore if message was deleted
         }
@@ -4344,7 +4354,7 @@ async function start() {
     ) {
       const focusedOption = interaction.options.getFocused(true);
       const focused = focusedOption.value.trim().toLowerCase();
-      const allCards = await getSortedCatalog();
+      const allCards = (await getSortedCatalog()).filter((c) => !c.special);
       if (focusedOption.name === "album") {
         const selectedArtist = interaction.options.getString("artist")?.trim().toLowerCase();
         const filteredByArtist = selectedArtist
