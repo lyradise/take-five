@@ -4402,6 +4402,8 @@ async function start() {
       "New players start with " + DEFAULT_CREDITS + " " + CURRENCY_NAME + ".",
       );
       });
+      client.rest.on("rateLimited", (info) => console.warn("Discord REST rate-limited:", info));
+      client.on("error", (err) => console.error("Discord client error:", err));
       await client.login(token);
       }
       for (const signal of ["SIGINT", "SIGTERM"] as const) {
