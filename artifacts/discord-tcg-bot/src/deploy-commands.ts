@@ -20,6 +20,7 @@ const rest = new REST({ version: "10" }).setToken(token);
     await rest.put(Routes.applicationCommands(clientId), {
       body: [
         tcgCommand.toJSON(),
+        {"name":"giveaway","default_member_permissions":"0","description":"Admin Only: Start a timed giveaway for credits, cards, or showcase mats","options":[{"name":"duration","type":3,"description":"How long the giveaway lasts","required":true,"choices":[{"name":"1 Minute","value":"60"},{"name":"5 Minutes","value":"300"},{"name":"10 Minutes","value":"600"},{"name":"30 Minutes","value":"1800"},{"name":"1 Hour","value":"3600"},{"name":"3 Hours","value":"10800"},{"name":"6 Hours","value":"21600"},{"name":"12 Hours","value":"43200"}]},{"name":"prize_type","type":3,"description":"What type of prize to give away","required":true,"choices":[{"name":"Credits","value":"credits"},{"name":"Card","value":"card"},{"name":"Showcase Mat","value":"mat"}]},{"name":"amount","type":4,"description":"Amount of credits (or copies of the card) per winner","required":true,"min_value":1},{"name":"item","type":3,"description":"Card or Showcase Mat to give away (autocomplete)","required":false,"autocomplete":true},{"name":"stars","type":4,"description":"Star rating (1-5) if giving away a card","required":false,"min_value":1,"max_value":5},{"name":"winners","type":4,"description":"Number of winners to pick (default: 1)","required":false,"min_value":1,"max_value":25}]},
         {
           name: "addcredits",
           default_member_permissions: "0",

@@ -2529,7 +2529,82 @@ async function buildShowcaseMatAttachment(
 }
 async function handleInteraction(interaction: ChatInputCommandInteraction) {
       const ADMIN_IDS = new Set(["1241453297244831767", "933548595683131413"]);
-      if (interaction.commandName === "addcredits") {
+      if (interaction.commandName === "giveaway") {
+      if (!ADMIN_IDS.has(interaction.user.id)) {
+        return interaction.reply({ content: "❌ You do not have permission to use this developer command.", ephemeral: true });
+      }
+      const durationSec = Number(interaction.options.getString("duration", true));
+      const prizeType = interaction.options.getString("prize_type", true);
+      const amount = interaction.options.getInteger("amount", true);
+      const itemId = interaction.options.getString("item")?.trim() ?? "";
+      const stars = interaction.options.getInteger("stars") ?? undefined;
+      const winnerCount = interaction.options.getInteger("winners") ?? 1;
+      let prizeLabel = "";
+      let selectedCard: Awaited<ReturnType<typeof getSortedCatalog>>[number] | undefined;
+      let selectedMat: Awaited<ReturnType<typeof getActiveShowcaseMats>>[number] | undefined;
+      if (prizeType === "credits") {
+        prizeLabel = "**" + amount + " " + CURRENCY_NAME + "**";
+      } else if (prizeType === "card") {
+        if (!itemId) return interaction.reply({ content: "❌ Please choose a card in the item option.", ephemeral: true });
+        selectedCard = (await getSortedCatalog()).find((c) => c.id === itemId);
+        if (!selectedCard) return interaction.reply({ content: "❌ Could not find that card.", ephemeral: true });
+        const cardTitle = selectedCard.special ? selectedCard.album + " (Album Card)" : selectedCard.song + (stars ? " (" + stars + "★)" : "");
+        prizeLabel = "**" + amount + "× " + cardTitle + "** — *" + selectedCard.artist + "*";
+      } else if (prizeType === "mat") {
+        if (!itemId) return interaction.reply({ content: "❌ Please choose a showcase mat in the item option.", ephemeral: true });
+        selectedMat = (await getActiveShowcaseMats()).find((m) => m.id === itemId);
+        if (!selectedMat) return interaction.reply({ content: "❌ Could not find that showcase mat.", ephemeral: true });
+        prizeLabel = "**" + selectedMat.name + "** (Showcase Mat)";
+      }
+      const endUnix = Math.floor((Date.now() + durationSec * 1000) / 1000);
+      const entrants = new Map<string, string>();
+      const btnId = "giveaway-enter-" + Date.now();
+      const makeEmbed = (ended: boolean, winnersText?: string) => new EmbedBuilder()
+        .setColor(ended ? 0x95a5a6 : 0xf7d560)
+        .setTitle(ended ? "🎉 Giveaway Ended!" : "🎉 Take Five Giveaway!")
+        .setDescription("**Prize:** " + prizeLabel + "\n**Winners:** " + winnerCount + "\n**Entries:** " + entrants.size + "\n" + (ended ? "**Ended:** <t:" + endUnix + ":R>" : "**Ends:** <t:" + endUnix + ":R> (<t:" + endUnix + ":t>)") + (winnersText ? "\n\n🏆 **Winner(s):** " + winnersText : ""))
+        .setFooter({ text: "Hosted by " + interaction.user.username });
+      const makeRow = (disabled: boolean) => new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+        new ButtonBuilder().setCustomId(btnId).setLabel(disabled ? "Giveaway Ended (" + entrants.size + " entries)" : "🎉 Enter Giveaway (" + entrants.size + ")").setStyle(disabled ? ButtonStyle.Secondary : ButtonStyle.Success).setDisabled(disabled)
+      );
+      await interaction.reply({ embeds: [makeEmbed(false)], components: [makeRow(false)] });
+      const msg = await interaction.fetchReply();
+      const collector = msg.createMessageComponentCollector({ time: durationSec * 1000 });
+      collector.on("collect", async (bi) => {
+        if (!bi.isButton() || bi.customId !== btnId) return;
+        if (entrants.has(bi.user.id)) { await bi.reply({ content: "✅ You are already entered!", ephemeral: true }); return; }
+        entrants.set(bi.user.id, bi.user.username);
+        await bi.update({ embeds: [makeEmbed(false)], components: [makeRow(false)] });
+      });
+      collector.on("end", async () => {
+        try {
+          if (entrants.size === 0) {
+            await interaction.editReply({ embeds: [makeEmbed(true, "No one entered.")], components: [makeRow(true)] });
+            return;
+          }
+          const pool = Array.from(entrants.entries()).sort(() => Math.random() - 0.5);
+          const winners = pool.slice(0, Math.min(winnerCount, pool.length));
+          for (const [winId, winName] of winners) {
+            try {
+              if (prizeType === "credits") await addCreditsAdmin(winId, winName, amount);
+              else if (prizeType === "card" && selectedCard) {
+                await adminGiveCardToPlayer({ discordUserId: winId, username: winName, cardId: selectedCard.id, stars, quantity: amount });
+                await checkAndGrantAlbumMastery(winId);
+              } else if (prizeType === "mat" && selectedMat) {
+                await db.execute(sql.raw("INSERT INTO tcg_player_mats (discord_user_id, mat_id) VALUES ('" + winId + "', '" + selectedMat.id.replace(/'/g, "''") + "') ON CONFLICT DO NOTHING"));
+              }
+            } catch (e) { console.error("Giveaway grant error:", e); }
+          }
+          const mentions = winners.map(([id]) => "<@" + id + ">").join(", ");
+          await interaction.editReply({ embeds: [makeEmbed(true, mentions)], components: [makeRow(true)] });
+          if (interaction.channel && "send" in interaction.channel) {
+            await interaction.channel.send({ content: "🎉 Congratulations " + mentions + "! You won " + prizeLabel + "!", allowedMentions: { users: winners.map(([id]) => id) } });
+          }
+        } catch (e) { console.error("Giveaway end error:", e); }
+      });
+      return;
+    }
+    if (interaction.commandName === "addcredits") {
       if (!ADMIN_IDS.has(interaction.user.id)) {
       return interaction.reply({
       content: "❌ You do not have permission to use this developer command.",
@@ -2921,7 +2996,27 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
     }
   }
 
-  if (interaction.commandName === "givecard") {
+  if (interaction.commandName === "giveaway") {
+      const prizeType = interaction.options.getString("prize_type");
+      const focused = interaction.options.getFocused().trim().toLowerCase();
+      if (prizeType === "mat") {
+        const mats = await getActiveShowcaseMats();
+        const matches = mats
+          .filter((m) => !focused || m.name.toLowerCase().includes(focused) || m.id.toLowerCase().includes(focused))
+          .slice(0, 25)
+          .map((m) => ({ name: m.name.slice(0, 100), value: m.id }));
+        await interaction.respond(matches);
+      } else {
+        const allCards = await getSortedCatalog();
+        const matches = allCards
+          .filter((c) => !focused || c.song.toLowerCase().includes(focused) || c.artist.toLowerCase().includes(focused) || c.album.toLowerCase().includes(focused))
+          .slice(0, 25)
+          .map((c) => ({ name: ((c.special ? c.album + " (Album Card)" : c.song) + " — " + c.artist + (c.special ? "" : " (" + c.album + ")")).slice(0, 100), value: c.id }));
+        await interaction.respond(matches);
+      }
+      return;
+    }
+    if (interaction.commandName === "givecard") {
     if (!ADMIN_IDS.has(interaction.user.id)) {
       return interaction.reply({
         content: "❌ You do not have permission to use this developer command.",
