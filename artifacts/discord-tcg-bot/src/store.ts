@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db, pool, tcgCards, tcgPlayerCards, tcgPlayers } from "@workspace/db";
 import { starterCards } from "./data/cards";
@@ -384,6 +386,21 @@ export async function initializeGameData(): Promise<void> {
       PRIMARY KEY (discord_user_id, slot)
     )
   `);
+  const matsDir = path.resolve(process.cwd(), "assets/mats");
+  if (fs.existsSync(matsDir)) {
+    const matFiles = fs.readdirSync(matsDir).filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f));
+    for (const file of matFiles) {
+      const slug = file.replace(/\.[^.]+$/, "").replace(/^mat-(?:mat-)?/, "").replace(/-[a-z0-9]{6,}-\d+$/, "");
+      const name = slug.split("-").filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") || "Showcase Mat";
+      const id = "mat-" + slug;
+      await db.execute(sql`
+        INSERT INTO tcg_showcase_mats (id, name, price, image_file, custom_containers, is_active)
+        VALUES (${id}, ${name}, 100, ${file}, true, true)
+        ON CONFLICT (id) DO UPDATE SET image_file = EXCLUDED.image_file, is_active = true
+      `);
+    }
+  }
+
   const cardRows = starterCards.map((card) => ({
     ...card,
     description: card.song,
