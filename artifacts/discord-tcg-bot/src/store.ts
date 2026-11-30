@@ -2390,6 +2390,17 @@ export async function buyShowcaseMat(
   });
 }
 
+export async function adminGrantShowcaseMat(
+  discordUserId: string,
+  matId: string,
+): Promise<void> {
+  await db.execute(sql`
+    INSERT INTO tcg_player_mats (discord_user_id, mat_id)
+    VALUES (${discordUserId}, ${matId})
+    ON CONFLICT DO NOTHING
+  `);
+}
+
 export async function setPlayerShowcaseMat(
   discordUserId: string,
   matId: string,

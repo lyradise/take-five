@@ -24,6 +24,7 @@ import {
   buyShowcaseMat,
   createShowcaseMat,
   getActiveShowcaseMats,
+  adminGrantShowcaseMat,
   getOwnedShowcaseMatIds,
   setPlayerShowcaseMat,
   updateShowcaseMat,
@@ -2591,7 +2592,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
                 await adminGiveCardToPlayer({ discordUserId: winId, username: winName, cardId: selectedCard.id, stars, quantity: amount });
                 await checkAndGrantAlbumMastery(winId);
               } else if (prizeType === "mat" && selectedMat) {
-                await db.execute(sql.raw("INSERT INTO tcg_player_mats (discord_user_id, mat_id) VALUES ('" + winId + "', '" + selectedMat.id.replace(/'/g, "''") + "') ON CONFLICT DO NOTHING"));
+                await adminGrantShowcaseMat(winId, selectedMat.id);
               }
             } catch (e) { console.error("Giveaway grant error:", e); }
           }
