@@ -679,7 +679,13 @@ export async function getSortedCatalog(): Promise<MusicCard[]> {
   });
 }
 
+let activeCardsCache: { cards: MusicCard[]; expiresAt: number } | null = null;
+export function invalidateActiveCardsCache() { activeCardsCache = null; }
+
 export async function getActiveMusicCards(): Promise<MusicCard[]> {
+  if (activeCardsCache && Date.now() < activeCardsCache.expiresAt) {
+    return activeCardsCache.cards;
+  }
   const rows = await db
     .select()
     .from(tcgCards)
@@ -693,6 +699,17 @@ export async function getActiveMusicCards(): Promise<MusicCard[]> {
         a.album.localeCompare(b.album) ||
         a.song.localeCompare(b.song),
     );
+  const sorted = rows
+    .map(toMusicCard)
+    .filter((card): card is MusicCard => card !== null)
+    .sort(
+      (a, b) =>
+        a.artist.localeCompare(b.artist) ||
+        a.album.localeCompare(b.album) ||
+        a.song.localeCompare(b.song),
+    );
+  activeCardsCache = { cards: sorted, expiresAt: Date.now() + 5 * 60 * 1000 };
+  return sorted;
 }
 
 export async function getPlayerBalance(

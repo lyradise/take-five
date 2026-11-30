@@ -4557,3 +4557,6 @@ async function start() {
       await closeDatabase();
       process.exitCode = 1;
       });
+
+process.on("SIGTERM", () => { try { client.destroy(); } catch {} process.exit(0); });
+process.on("SIGINT", () => { try { client.destroy(); } catch {} process.exit(0); });
