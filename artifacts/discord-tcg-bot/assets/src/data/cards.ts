@@ -16,7 +16,12 @@ const cardsDir = path.resolve(process.cwd(), "assets/cards");
 
 const ARTIST_FIXES: Record<string, string> = {
   "beyonc": "Beyoncé",
+  "beyonce": "Beyoncé",
+  "michael-bubl": "Michael Bublé",
+  "wham": "Wham!",
+  "vince-guaraldi-trio": "Vince Guaraldi Trio",
   "alvin-the-chipmunks": "Alvin & The Chipmunks",
+  "ariana-grande": "Ariana Grande",
   "laufey": "Laufey",
   "clairo": "Clairo",
   "beabadoobee": "beabadoobee",
@@ -26,6 +31,15 @@ const ARTIST_FIXES: Record<string, string> = {
   "olivia-rodrigo": "Olivia Rodrigo",
   "john-williams": "John Williams",
   "various-artists": "Various Artists",
+  "carpenters": "Carpenters",
+  "bleachers": "Bleachers",
+  "sia": "Sia",
+  "bobby-helms": "Bobby Helms",
+  "brenda-lee": "Brenda Lee",
+  "frank-sinatra": "Frank Sinatra",
+  "kelly-clarkson": "Kelly Clarkson",
+  "mariah-carey": "Mariah Carey",
+  "taylor-swift": "Taylor Swift",
 };
 
 function titleize(slug: string): string {
@@ -81,6 +95,12 @@ function buildCardsFromDisk(): StarterCard[] {
 
   const pairs: Array<{ artistSlug: string; albumSlug: string; artist: string; album: string }> = [];
   const cards: StarterCard[] = [];
+  pairs.push({
+    artistSlug: "olivia-rodrigo",
+    albumSlug: "you-seem-pretty-sad-for-a-girl-so-in-love",
+    artist: "Olivia Rodrigo",
+    album: "You Seem Pretty Sad For A Girl So In Love",
+  });
 
   for (const [prefix, info] of masteryByKey) {
     const [artistSlug, albumSlug] = splitArtistAlbum(prefix);
