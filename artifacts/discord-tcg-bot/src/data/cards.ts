@@ -31,7 +31,7 @@ const ARTIST_FIXES: Record<string, string> = {
 
 function titleize(slug: string): string {
   return slug
-    .replace(/-s-/g, "'s ")
+    .replace(/-s-/g, "'s ").replace(/\b(don|can|won|didn|isn|aren|wasn|weren|hasn|haven|hadn|wouldn|couldn|shouldn)-t-/gi, "$1't ")
     .replace(/-s$/g, "'s")
     .split(/[-\s]+/)
     .filter(Boolean)
