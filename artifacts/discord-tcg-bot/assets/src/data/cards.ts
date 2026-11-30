@@ -41,6 +41,7 @@ const ARTIST_FIXES: Record<string, string> = {
   "mariah-carey": "Mariah Carey",
   "taylor-swift": "Taylor Swift",
   "take-me-home-4-christmas": "take me home (4 christmas)",
+  "u-me-3": "u + me = <3",
 };
 
 function titleize(slug: string): string {
@@ -160,7 +161,7 @@ function buildCardsFromDisk(): StarterCard[] {
       }
     }
 
-    const song = album === "you seem pretty sad for a girl so in love" ? songSlug.replace(/-/g, " ").toLowerCase() : titleize(songSlug);
+    const song = album === "you seem pretty sad for a girl so in love" ? (ARTIST_FIXES[songSlug] ?? songSlug.replace(/-/g, " ").toLowerCase()) : titleize(songSlug);
     const id = `${artist}-${album}-${song}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const existing = songMap.get(id);
     if (!existing || ts >= existing.ts) {
