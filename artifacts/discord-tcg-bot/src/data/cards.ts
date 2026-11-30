@@ -167,7 +167,7 @@ function buildCardsFromDisk(): StarterCard[] {
       }
     }
 
-    const song = albumSlug === "you-seem-pretty-sad-for-a-girl-so-in-love" ? songSlug.replace(/-/g, " ").toLowerCase() : titleize(songSlug);
+    const song = album === "you seem pretty sad for a girl so in love" ? songSlug.replace(/-/g, " ").toLowerCase() : titleize(songSlug);
     const id = `${artist}-${album}-${song}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const existing = songMap.get(id);
     if (!existing || ts >= existing.ts) {
