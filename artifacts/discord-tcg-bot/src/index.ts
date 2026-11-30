@@ -3014,7 +3014,6 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
           .map((c) => ({ name: ((c.special ? c.album + " (Album Card)" : c.song) + " — " + c.artist + (c.special ? "" : " (" + c.album + ")")).slice(0, 100), value: c.id }));
         await interaction.respond(matches);
       }
-      } catch (e) { console.error("giveaway autocomplete error:", e); try { await interaction.respond([]); } catch {} }
       return;
     }
     if (interaction.commandName === "givecard") {
