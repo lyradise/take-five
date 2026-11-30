@@ -2996,27 +2996,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
     }
   }
 
-  if (interaction.commandName === "giveaway") {
-      const prizeType = interaction.options.getString("prize_type");
-      const focused = interaction.options.getFocused().trim().toLowerCase();
-      if (prizeType === "mat") {
-        const mats = await getActiveShowcaseMats();
-        const matches = mats
-          .filter((m) => !focused || m.name.toLowerCase().includes(focused) || m.id.toLowerCase().includes(focused))
-          .slice(0, 25)
-          .map((m) => ({ name: m.name.slice(0, 100), value: m.id }));
-        await interaction.respond(matches);
-      } else {
-        const allCards = await getSortedCatalog();
-        const matches = allCards
-          .filter((c) => !focused || c.song.toLowerCase().includes(focused) || c.artist.toLowerCase().includes(focused) || c.album.toLowerCase().includes(focused))
-          .slice(0, 25)
-          .map((c) => ({ name: ((c.special ? c.album + " (Album Card)" : c.song) + " — " + c.artist + (c.special ? "" : " (" + c.album + ")")).slice(0, 100), value: c.id }));
-        await interaction.respond(matches);
-      }
-      return;
-    }
-    if (interaction.commandName === "givecard") {
+  if (interaction.commandName === "givecard") {
     if (!ADMIN_IDS.has(interaction.user.id)) {
       return interaction.reply({
         content: "❌ You do not have permission to use this developer command.",
@@ -4372,6 +4352,26 @@ async function start() {
 
       client.on(Events.InteractionCreate, async (interaction) => {
       if (interaction.isAutocomplete()) {
+    if (interaction.commandName === "giveaway") {
+      const prizeType = interaction.options.getString("prize_type");
+      const focused = interaction.options.getFocused().trim().toLowerCase();
+      if (prizeType === "mat") {
+        const mats = await getActiveShowcaseMats();
+        const matches = mats
+          .filter((m) => !focused || m.name.toLowerCase().includes(focused) || m.id.toLowerCase().includes(focused))
+          .slice(0, 25)
+          .map((m) => ({ name: m.name.slice(0, 100), value: m.id }));
+        await interaction.respond(matches);
+      } else {
+        const allCards = await getSortedCatalog();
+        const matches = allCards
+          .filter((c) => !focused || c.song.toLowerCase().includes(focused) || c.artist.toLowerCase().includes(focused) || c.album.toLowerCase().includes(focused))
+          .slice(0, 25)
+          .map((c) => ({ name: ((c.special ? c.album + " (Album Card)" : c.song) + " — " + c.artist + (c.special ? "" : " (" + c.album + ")")).slice(0, 100), value: c.id }));
+        await interaction.respond(matches);
+      }
+      return;
+    }
     if (interaction.commandName === "givecard") {
       const focused = interaction.options.getFocused().trim().toLowerCase();
       const allCards = await getSortedCatalog();
