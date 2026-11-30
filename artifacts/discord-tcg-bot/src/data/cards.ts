@@ -98,6 +98,7 @@ function buildCardsFromDisk(): StarterCard[] {
 
   const pairs: Array<{ artistSlug: string; albumSlug: string; artist: string; album: string }> = [];
   const cards: StarterCard[] = [];
+  pairs.push({ artistSlug: "laufey", albumSlug: "christmas-collection", artist: "Laufey", album: "Christmas Collection" });
   pairs.push({
     artistSlug: "olivia-rodrigo",
     albumSlug: "you-seem-pretty-sad-for-a-girl-so-in-love",
