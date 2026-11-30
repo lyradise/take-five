@@ -40,7 +40,7 @@ const ARTIST_FIXES: Record<string, string> = {
   "kelly-clarkson": "Kelly Clarkson",
   "mariah-carey": "Mariah Carey",
   "taylor-swift": "Taylor Swift",
-  "take-me-home-4-christmas": "Take Me Home (4 Christmas)",
+  "take-me-home-4-christmas": "take me home (4 christmas)",
 };
 
 function titleize(slug: string): string {
