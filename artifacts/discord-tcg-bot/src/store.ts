@@ -2786,6 +2786,88 @@ export async function toggleUserCooldown(
 }
 
 
+export async function adminRemoveCardFromPlayer(input: {
+  discordUserId: string;
+  cardId: string;
+  stars?: number;
+  quantity?: number;
+}): Promise<{
+  card: { id: string; song: string; artist: string; album: string; special: boolean };
+  stars: number;
+  quantityRemoved: number;
+  remainingQuantity: number;
+}> {
+  const { discordUserId, cardId, quantity = 1 } = input;
+  const cleanQty = Math.max(1, Math.min(100, Math.floor(quantity)));
+
+  return db.transaction(async (transaction) => {
+    const [cardMeta] = await transaction
+      .select()
+      .from(tcgCards)
+      .where(eq(tcgCards.id, cardId));
+
+    if (!cardMeta) {
+      throw new Error("Card could not be found in the database.");
+    }
+
+    const ownedRows = await transaction
+      .select()
+      .from(tcgPlayerCards)
+      .where(
+        and(
+          eq(tcgPlayerCards.discordUserId, discordUserId),
+          eq(tcgPlayerCards.cardId, cardId),
+          ...(input.stars !== undefined ? [eq(tcgPlayerCards.stars, input.stars)] : []),
+        ),
+      )
+      .for("update");
+
+    const targetRow = ownedRows.sort((a, b) => b.stars - a.stars)[0];
+    if (!targetRow || targetRow.quantity <= 0) {
+      throw new Error("That player does not own that card" + (input.stars !== undefined ? " at " + input.stars + "★" : "") + ".");
+    }
+
+    const removed = Math.min(cleanQty, targetRow.quantity);
+    const remaining = targetRow.quantity - removed;
+
+    if (remaining <= 0) {
+      await transaction
+        .delete(tcgPlayerCards)
+        .where(
+          and(
+            eq(tcgPlayerCards.discordUserId, discordUserId),
+            eq(tcgPlayerCards.cardId, cardId),
+            eq(tcgPlayerCards.stars, targetRow.stars),
+          ),
+        );
+    } else {
+      await transaction
+        .update(tcgPlayerCards)
+        .set({ quantity: remaining })
+        .where(
+          and(
+            eq(tcgPlayerCards.discordUserId, discordUserId),
+            eq(tcgPlayerCards.cardId, cardId),
+            eq(tcgPlayerCards.stars, targetRow.stars),
+          ),
+        );
+    }
+
+    return {
+      card: {
+        id: cardMeta.id,
+        song: cardMeta.song,
+        artist: cardMeta.artist,
+        album: cardMeta.album,
+        special: Boolean(cardMeta.special),
+      },
+      stars: targetRow.stars,
+      quantityRemoved: removed,
+      remainingQuantity: remaining,
+    };
+  });
+}
+
 export async function adminGiveCardToPlayer(input: {
   discordUserId: string;
   username: string;

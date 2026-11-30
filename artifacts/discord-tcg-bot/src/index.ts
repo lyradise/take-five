@@ -64,6 +64,7 @@ import {
   isUserCooldownExempt,
   toggleUserCooldown,
   adminGiveCardToPlayer,
+  adminRemoveCardFromPlayer,
   togglePlayerShowcaseStarPosition,
 } from "./store";
 
@@ -2997,7 +2998,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
     }
   }
 
-  if (interaction.commandName === "givecard") {
+  if (interaction.commandName === "givecard" || interaction.commandName === "removecard") {
     if (!ADMIN_IDS.has(interaction.user.id)) {
       return interaction.reply({
         content: "❌ You do not have permission to use this developer command.",
