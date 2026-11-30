@@ -63,7 +63,7 @@ function buildCardsFromDisk(): StarterCard[] {
 
   const files = fs
     .readdirSync(cardsDir)
-    .filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f))
+    .filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f) && !/-edit-/.test(f))
     .sort();
 
   const masteryByKey = new Map<string, { file: string; ts: number }>();
