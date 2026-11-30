@@ -2530,7 +2530,6 @@ async function buildShowcaseMatAttachment(
 async function handleInteraction(interaction: ChatInputCommandInteraction) {
       const ADMIN_IDS = new Set(["1241453297244831767", "933548595683131413"]);
       if (interaction.commandName === "giveaway") {
-      try {
       if (!ADMIN_IDS.has(interaction.user.id)) {
         return interaction.reply({ content: "❌ You do not have permission to use this developer command.", ephemeral: true });
       }
