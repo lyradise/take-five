@@ -2606,6 +2606,36 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       });
       return;
     }
+    if (interaction.commandName === "removecard") {
+      if (!ADMIN_IDS.has(interaction.user.id)) {
+        return interaction.reply({ content: "❌ You do not have permission to use this developer command.", ephemeral: true });
+      }
+      const targetUser = interaction.options.getUser("user", true);
+      const cardId = interaction.options.getString("card", true).trim();
+      const stars = interaction.options.getInteger("stars") ?? undefined;
+      const quantity = interaction.options.getInteger("quantity") ?? 1;
+      await interaction.deferReply({ ephemeral: true });
+      try {
+        const res = await adminRemoveCardFromPlayer({
+          discordUserId: targetUser.id,
+          cardId,
+          stars,
+          quantity,
+        });
+        const cardLabel = res.card.special
+          ? "**" + res.card.album + " (Album Card)** — *" + res.card.artist + "*"
+          : formatStars(res.stars) + " **" + res.card.song + "** — *" + res.card.artist + "* (" + res.card.album + ")";
+        return interaction.editReply({
+          content:
+            "✅ Removed **" + res.quantityRemoved + "×** " + cardLabel +
+            " from **" + targetUser.username + "**'s collection (remaining: **x" + res.remainingQuantity + "**).",
+        });
+      } catch (error) {
+        return interaction.editReply({
+          content: "❌ " + (error instanceof Error ? error.message : "Could not remove card."),
+        });
+      }
+    }
     if (interaction.commandName === "addcredits") {
       if (!ADMIN_IDS.has(interaction.user.id)) {
       return interaction.reply({
