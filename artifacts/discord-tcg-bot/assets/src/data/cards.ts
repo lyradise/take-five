@@ -32,7 +32,7 @@ function titleize(slug: string): string {
   return slug
     .replace(/-s-/g, "'s ")
     .replace(/-s$/g, "'s")
-    .split("-")
+    .split(/[-\s]+/)
     .filter(Boolean)
     .map((w) => (ARTIST_FIXES[w] ? ARTIST_FIXES[w] : w.charAt(0).toUpperCase() + w.slice(1)))
     .join(" ");
