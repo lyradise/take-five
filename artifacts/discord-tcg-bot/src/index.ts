@@ -2561,7 +2561,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       const btnId = "giveaway-enter-" + Date.now();
       const makeEmbed = (ended: boolean, winnersText?: string) => new EmbedBuilder()
         .setColor(ended ? 0x95a5a6 : 0xf7d560)
-        .setTitle(ended ? "🎉 Giveaway Ended!" : "🎉 Take Five Giveaway!")
+        .setTitle(ended ? "🎉 Giveaway Ended!" : "Giveaway")
         .setDescription("**Prize:** " + prizeLabel + "\n**Winners:** " + winnerCount + "\n**Entries:** " + entrants.size + "\n" + (ended ? "**Ended:** <t:" + endUnix + ":R>" : "**Ends:** <t:" + endUnix + ":R> (<t:" + endUnix + ":t>)") + (winnersText ? "\n\n🏆 **Winner(s):** " + winnersText : ""))
         .setFooter({ text: "Hosted by " + interaction.user.username });
       const makeRow = (disabled: boolean) => new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
