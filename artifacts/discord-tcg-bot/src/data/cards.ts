@@ -101,7 +101,7 @@ function buildCardsFromDisk(): StarterCard[] {
     artistSlug: "olivia-rodrigo",
     albumSlug: "you-seem-pretty-sad-for-a-girl-so-in-love",
     artist: "Olivia Rodrigo",
-    album: "You Seem Pretty Sad For A Girl So In Love",
+    album: "you seem pretty sad for a girl so in love",
   });
 
   for (const [prefix, info] of masteryByKey) {
@@ -167,7 +167,7 @@ function buildCardsFromDisk(): StarterCard[] {
       }
     }
 
-    const song = titleize(songSlug);
+    const song = albumSlug === "you-seem-pretty-sad-for-a-girl-so-in-love" ? songSlug.replace(/-/g, " ").toLowerCase() : titleize(songSlug);
     const id = `${artist}-${album}-${song}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const existing = songMap.get(id);
     if (!existing || ts >= existing.ts) {
