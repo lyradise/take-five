@@ -386,6 +386,7 @@ export async function initializeGameData(): Promise<void> {
       PRIMARY KEY (discord_user_id, slot)
     )
   `);
+  await restorePersistedAssets();
   const matsDir = path.resolve(process.cwd(), "assets/mats");
   if (fs.existsSync(matsDir)) {
     const matFiles = fs.readdirSync(matsDir).filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f));
@@ -683,6 +684,43 @@ let activeCardsCache: { cards: MusicCard[]; expiresAt: number } | null = null;
 export function invalidateActiveCardsCache() { activeCardsCache = null; }
 
 const cardsAssetDir = path.resolve(process.cwd(), "assets/cards");
+export async function persistAssetFile(subdir: "cards" | "mats", fileName: string, buffer: Buffer): Promise<void> {
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS tcg_persisted_assets (
+      file_name TEXT PRIMARY KEY,
+      subdir TEXT NOT NULL,
+      data_base64 TEXT NOT NULL
+    )
+  `);
+  const b64 = buffer.toString("base64");
+  await db.execute(sql`
+    INSERT INTO tcg_persisted_assets (file_name, subdir, data_base64)
+    VALUES (${fileName}, ${subdir}, ${b64})
+    ON CONFLICT (file_name) DO UPDATE SET subdir = EXCLUDED.subdir, data_base64 = EXCLUDED.data_base64
+  `);
+  if (typeof invalidateActiveCardsCache === "function") invalidateActiveCardsCache();
+}
+
+export async function restorePersistedAssets(): Promise<void> {
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS tcg_persisted_assets (
+      file_name TEXT PRIMARY KEY,
+      subdir TEXT NOT NULL,
+      data_base64 TEXT NOT NULL
+    )
+  `);
+  const res = await db.execute(sql`SELECT file_name, subdir, data_base64 FROM tcg_persisted_assets`);
+  const rows = (res.rows ?? res) as Array<{ file_name: string; subdir: string; data_base64: string }>;
+  for (const r of rows) {
+    const dir = path.resolve(process.cwd(), "assets", r.subdir === "mats" ? "mats" : "cards");
+    fs.mkdirSync(dir, { recursive: true });
+    const fullPath = path.join(dir, r.file_name);
+    if (!fs.existsSync(fullPath)) {
+      fs.writeFileSync(fullPath, Buffer.from(r.data_base64, "base64"));
+    }
+  }
+}
+
 export async function getActiveMusicCards(): Promise<MusicCard[]> {
   if (activeCardsCache && Date.now() < activeCardsCache.expiresAt) {
     return activeCardsCache.cards;

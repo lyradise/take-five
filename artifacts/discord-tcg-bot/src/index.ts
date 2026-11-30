@@ -24,6 +24,7 @@ import {
   buyShowcaseMat,
   createShowcaseMat,
   getActiveShowcaseMats,
+  persistAssetFile,
   adminGrantShowcaseMat,
   getOwnedShowcaseMatIds,
   setPlayerShowcaseMat,
@@ -2706,6 +2707,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       const fileName =
       (slugifyCardId(artist, album, song) || "card-" + Date.now()) + ext;
       await writeFile(cardImagePath(fileName), buffer);
+      await persistAssetFile("cards", fileName, buffer);
       const created = await createMusicCard({
       artist,
       album,
@@ -2770,6 +2772,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
         Date.now() +
         ext;
       await writeFile(cardImagePath(fileName), buffer);
+      await persistAssetFile("cards", fileName, buffer);
       const saved = await setAlbumMasteryCard({
         artist,
         album,
@@ -2851,6 +2854,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
           Date.now() +
           ext;
         await writeFile(cardImagePath(fileName), buffer);
+      await persistAssetFile("cards", fileName, buffer);
       }
 
       const updated = await editMusicCard({
@@ -2963,6 +2967,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       const ext = attachment.name?.toLowerCase().endsWith(".png") ? ".png" : attachment.name?.toLowerCase().endsWith(".webp") ? ".webp" : ".jpg";
       const fileName = "mat-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-" + Date.now() + ext;
       await writeFile(matImagePath(fileName), buffer);
+      await persistAssetFile("mats", fileName, buffer);
       const saved = await createShowcaseMat({ name, price, imageFile: fileName, customContainers });
       return interaction.editReply({
         content: "✅ Added showcase mat " + saved.name + " to /tcg shop for " + saved.price + " " + CURRENCY_NAME + " (Custom Containers: " + (saved.customContainers ? "Yes" : "No") + ").",
@@ -3005,6 +3010,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
         const slug = (newName ?? matId).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "mat";
         newFileName = "mat-" + slug + "-" + Date.now() + ext;
         await writeFile(matImagePath(newFileName), buffer);
+        await persistAssetFile("mats", newFileName, buffer);
       }
       const { updated, previousImageFile } = await updateShowcaseMat({
         matId,
