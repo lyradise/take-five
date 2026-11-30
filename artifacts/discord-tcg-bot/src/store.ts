@@ -682,6 +682,7 @@ export async function getSortedCatalog(): Promise<MusicCard[]> {
 let activeCardsCache: { cards: MusicCard[]; expiresAt: number } | null = null;
 export function invalidateActiveCardsCache() { activeCardsCache = null; }
 
+const cardsAssetDir = path.resolve(process.cwd(), "assets/cards");
 export async function getActiveMusicCards(): Promise<MusicCard[]> {
   if (activeCardsCache && Date.now() < activeCardsCache.expiresAt) {
     return activeCardsCache.cards;
@@ -692,7 +693,7 @@ export async function getActiveMusicCards(): Promise<MusicCard[]> {
     .where(eq(tcgCards.isActive, true));
   return rows
     .map(toMusicCard)
-    .filter((card): card is MusicCard => card !== null)
+    .filter((card): card is MusicCard => card !== null && fs.existsSync(path.join(cardsAssetDir, card.imageFile)))
     .sort(
       (a, b) =>
         a.artist.localeCompare(b.artist) ||
