@@ -988,9 +988,7 @@ export async function openPack(discordUserId: string, username: string) {
 }
 
 function getMergeCreditReward(fromStars: number): number {
-  if (fromStars === 1) return 1;
-  if (fromStars === 2 || fromStars === 3) return 2;
-  if (fromStars === 4) return 3;
+  if (fromStars >= 1 && fromStars <= 4) return fromStars;
   return 0;
 }
 
