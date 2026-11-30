@@ -2998,7 +2998,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
     }
   }
 
-  if (interaction.commandName === "givecard" || interaction.commandName === "removecard") {
+  if (interaction.commandName === "givecard") {
     if (!ADMIN_IDS.has(interaction.user.id)) {
       return interaction.reply({
         content: "❌ You do not have permission to use this developer command.",
@@ -4374,7 +4374,7 @@ async function start() {
       }
       return;
     }
-    if (interaction.commandName === "givecard") {
+    if (interaction.commandName === "givecard" || interaction.commandName === "removecard") {
       const focused = interaction.options.getFocused().trim().toLowerCase();
       const allCards = await getSortedCatalog();
       const matches = allCards
