@@ -770,7 +770,7 @@ export async function openPack(discordUserId: string, username: string) {
       hasFiveStar: prev.hasFiveStar || row.stars >= 5,
     });
   }
-  const pack = generatePack(await getActiveMusicCards(), ownedStatus);
+  const pack = generatePack((await getActiveMusicCards()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-")), ownedStatus);
   const now = new Date();
 
   const result = await db.transaction(async (transaction) => {
@@ -1290,6 +1290,7 @@ export async function getAlbumProgress(
       const ownedCardIds = new Set(ownedCards.map((card) => card.cardId));
       const albums = new Map<string, AlbumProgress>();
       for (const card of catalog) {
+      if (card.special || card.imageFile?.startsWith("album-mastery-")) continue;
       const groupArtist = getAlbumGroupArtist(card.artist, card.album);
       const key = groupArtist.trim().toLowerCase() + "\u0000" + card.album.trim().toLowerCase();
       const album = albums.get(key) ?? {
