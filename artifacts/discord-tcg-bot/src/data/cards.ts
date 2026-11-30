@@ -40,9 +40,11 @@ const ARTIST_FIXES: Record<string, string> = {
   "kelly-clarkson": "Kelly Clarkson",
   "mariah-carey": "Mariah Carey",
   "taylor-swift": "Taylor Swift",
+  "take-me-home-4-christmas": "Take Me Home (4 Christmas)",
 };
 
 function titleize(slug: string): string {
+  if (ARTIST_FIXES[slug]) return ARTIST_FIXES[slug];
   return slug
     .replace(/-s-/g, "'s ").replace(/\b(don|can|won|didn|isn|aren|wasn|weren|hasn|haven|hadn|wouldn|couldn|shouldn)-t-/gi, "$1't ")
     .replace(/-s$/g, "'s")
