@@ -17,7 +17,7 @@ const MAX_REFILL_CREDITS = Number.parseInt(
   process.env.MAX_REFILL_CREDITS ?? "30",
   10,
 );
-const REFILL_INTERVAL_MS = 60 * 60 * 1000;
+const REFILL_INTERVAL_MS = 30 * 60 * 1000;
 const CURRENCY_NAME = process.env.CURRENCY_NAME?.trim() || "credits";
 
 const starsByLegacyRarity = [

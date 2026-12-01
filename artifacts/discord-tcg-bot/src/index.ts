@@ -3199,7 +3199,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       status.refillAmount +
       " " +
       status.currencyName +
-      "/hr (up to " +
+      "/30m (up to " +
       status.maxRefillCredits +
       ")",
       inline: true,
