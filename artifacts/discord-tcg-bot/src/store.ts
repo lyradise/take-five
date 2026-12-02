@@ -1836,6 +1836,13 @@ export async function getDetailedAlbumCompletion(
   const albums = new Map<string, DetailedAlbumProgress>();
 
   for (const card of catalog) {
+    if (
+      card.id.startsWith("album-mastery-") ||
+      card.imageFile?.startsWith("album-mastery-") ||
+      card.song.includes("(Album Card)")
+    ) {
+      continue;
+    }
     const groupArtist = getAlbumGroupArtist(card.artist, card.album);
     const isCompilation = groupArtist !== card.artist;
     const key = groupArtist + "\u0000" + card.album;
