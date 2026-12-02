@@ -387,6 +387,50 @@ export async function initializeGameData(): Promise<void> {
     )
   `);
   await restorePersistedAssets();
+
+  // Clean up any leftover misparsed duplicate cards (e.g. album = "6", song = "Inch")
+  await db.execute(sql`
+    WITH bad AS (
+      SELECT id FROM tcg_cards
+      WHERE LOWER(artist) LIKE 'beyonc%' AND LOWER(album) = '6' AND LOWER(song) = 'inch'
+    ),
+    good AS (
+      SELECT id FROM tcg_cards
+      WHERE LOWER(artist) LIKE 'beyonc%' AND LOWER(album) = 'lemonade' AND LOWER(song) = '6 inch'
+      LIMIT 1
+    ),
+    moved AS (
+      INSERT INTO tcg_player_cards (discord_user_id, card_id, stars, special, quantity)
+      SELECT pc.discord_user_id, good.id, pc.stars, pc.special, pc.quantity
+      FROM tcg_player_cards pc
+      JOIN bad ON pc.card_id = bad.id
+      CROSS JOIN good
+      ON CONFLICT (discord_user_id, card_id, stars, special)
+      DO UPDATE SET quantity = tcg_player_cards.quantity + EXCLUDED.quantity
+      RETURNING 1
+    )
+    DELETE FROM tcg_player_cards WHERE card_id IN (SELECT id FROM bad);
+  `);
+  await db.execute(sql`
+    UPDATE tcg_player_showcase
+    SET card_id = (
+      SELECT id FROM tcg_cards
+      WHERE LOWER(artist) LIKE 'beyonc%' AND LOWER(album) = 'lemonade' AND LOWER(song) = '6 inch'
+      LIMIT 1
+    )
+    WHERE card_id IN (
+      SELECT id FROM tcg_cards
+      WHERE LOWER(artist) LIKE 'beyonc%' AND LOWER(album) = '6' AND LOWER(song) = 'inch'
+    );
+  `);
+  await db.execute(sql`
+    DELETE FROM tcg_cards
+    WHERE LOWER(artist) LIKE 'beyonc%' AND LOWER(album) = '6' AND LOWER(song) = 'inch';
+  `);
+  await db.execute(sql`
+    DELETE FROM tcg_persisted_assets WHERE file_name LIKE '%-edit-%';
+  `);
+
   const matsDir = path.resolve(process.cwd(), "assets/mats");
   if (fs.existsSync(matsDir)) {
     const matFiles = fs.readdirSync(matsDir).filter((f) => /\.(png|jpg|jpeg|webp)$/i.test(f));
