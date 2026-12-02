@@ -1058,6 +1058,7 @@ function buildMergeMenuView(
       const collector = replyMessage.createMessageComponentCollector({
       time: 3 * 60 * 1000,
       });
+      let isMerging = false;
       collector.on("collect", async (componentInteraction) => {
       if (componentInteraction.user.id !== interaction.user.id) {
       await componentInteraction.reply({
@@ -1066,6 +1067,12 @@ function buildMergeMenuView(
       });
       return;
       }
+      if (isMerging) {
+      await componentInteraction.deferUpdate().catch(() => {});
+      return;
+      }
+      isMerging = true;
+      try {
       if (
         componentInteraction.isButton() &&
         componentInteraction.customId === "merge-all"
@@ -1088,7 +1095,10 @@ function buildMergeMenuView(
               " copies of the same song).",
             embeds: [],
             components: [],
-          });
+          } finally {
+        isMerging = false;
+      }
+      });
           return;
         }
 
