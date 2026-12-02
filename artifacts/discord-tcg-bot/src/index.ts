@@ -666,17 +666,17 @@ function groupCardsBySong(cards: OwnedCard[]): GroupedSong[] {
 }
 
 function buildCollectionPageView(
-  groupedSongs: GroupedSong[],
+  allGroupedSongs: GroupedSong[],
   username: string,
   pageIndex: number,
   disabled: boolean = false,
   searchQuery: string = "",
 ) {
-  const totalPages = Math.max(1, Math.ceil(groupedSongs.length / itemsPerPage));
+  const totalPages = Math.max(1, Math.ceil(allGroupedSongs.length / itemsPerPage));
   const safePage = Math.min(Math.max(0, pageIndex), totalPages - 1);
   const start = safePage * itemsPerPage;
-  const pageSongs = groupedSongs.slice(start, start + itemsPerPage);
-  const totalCopies = groupedSongs.reduce((sum, s) => sum + s.totalQuantity, 0);
+  const pageSongs = allGroupedSongs.slice(start, start + itemsPerPage);
+  const totalCopies = allGroupedSongs.reduce((sum, s) => sum + s.totalQuantity, 0);
 
   const lines = pageSongs.map((song, idx) => {
     const number = start + idx + 1;
@@ -716,7 +716,7 @@ function buildCollectionPageView(
         " of " +
         totalPages +
         " · " +
-        groupedSongs.length +
+        allGroupedSongs.length +
         (cleanQuery ? " matching songs · " : " unique songs · ") +
         totalCopies +
         " total cards",
@@ -1019,7 +1019,7 @@ return;
         });
       } else {
         const expiredView = buildCollectionPageView(
-          groupedSongs,
+          allGroupedSongs,
           interaction.user.username,
           currentPage,
           true,
@@ -1184,10 +1184,7 @@ function buildMergeMenuView(
               " copies of the same song).",
             embeds: [],
             components: [],
-          } finally {
-        isMerging = false;
-      }
-      });
+          });
           return;
         }
 
@@ -1343,6 +1340,9 @@ function buildMergeMenuView(
       ephemeral: true,
       });
       }
+      }
+      } finally {
+        isMerging = false;
       }
       });
       collector.on("end", async () => {
