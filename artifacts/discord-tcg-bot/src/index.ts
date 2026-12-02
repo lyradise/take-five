@@ -1055,10 +1055,7 @@ function buildMergeMenuView(
       "x " +
       formatCompactStars(card.stars) +
       " ➔ " +
-      formatCompactStars(nextStars) +
-      " (you own x" +
-      card.quantity +
-      ")"
+      formatCompactStars(nextStars)
       );
       });
       const embed = new EmbedBuilder()
