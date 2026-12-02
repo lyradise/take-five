@@ -670,6 +670,7 @@ function buildCollectionPageView(
   username: string,
   pageIndex: number,
   disabled: boolean = false,
+  searchQuery: string = "",
 ) {
   const totalPages = Math.max(1, Math.ceil(groupedSongs.length / itemsPerPage));
   const safePage = Math.min(Math.max(0, pageIndex), totalPages - 1);
@@ -698,10 +699,16 @@ function buildCollectionPageView(
     );
   });
 
+  const cleanQuery = searchQuery.trim();
+  const descriptionText =
+    lines.length > 0
+      ? (cleanQuery ? "🔎 Filter: **" + cleanQuery + "**\n\n" : "") + lines.join("\n")
+      : "No cards matched **" + cleanQuery + "** in " + username + "'s collection.";
+
   const embed = new EmbedBuilder()
     .setColor(0x6c75a8)
     .setTitle(username + "'s Music Collection")
-    .setDescription(lines.join("\n"))
+    .setDescription(descriptionText)
     .setFooter({
       text:
         "Page " +
@@ -710,54 +717,71 @@ function buildCollectionPageView(
         totalPages +
         " · " +
         groupedSongs.length +
-        " unique songs · " +
+        (cleanQuery ? " matching songs · " : " unique songs · ") +
         totalCopies +
         " total cards",
     });
 
-  const selectMenu = new StringSelectMenuBuilder()
-    .setCustomId("collection-inspect")
-    .setPlaceholder("Select a song on this page to view card details...")
-    .setDisabled(disabled)
-    .addOptions(
-      pageSongs.map((song) => ({
-        label: (song.song.includes("(Album Card)")
-        ? song.album + " (Album Card) - " + song.artist
-        : song.song.replace(/<a?:[^:]+:\d+>/g, "").trim() + " — " + song.artist
-      ).slice(0, 100),
-        value: song.id,
-      })),
-    );
+  const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
 
-  const selectRow =
-    new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-      selectMenu,
-    );
-
-  const components: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [
-    selectRow,
-  ];
-
-  if (totalPages > 1) {
-    const prevButton = new ButtonBuilder()
-      .setCustomId("collection-prev")
-      .setLabel("◀ Previous")
-      .setStyle(ButtonStyle.Secondary)
-      .setDisabled(disabled || safePage === 0);
-
-    const nextButton = new ButtonBuilder()
-      .setCustomId("collection-next")
-      .setLabel("Next ▶")
-      .setStyle(ButtonStyle.Secondary)
-      .setDisabled(disabled || safePage >= totalPages - 1);
-
-    const buttonRow =
-      new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-        prevButton,
-        nextButton,
+  if (pageSongs.length > 0) {
+    const selectMenu = new StringSelectMenuBuilder()
+      .setCustomId("collection-inspect")
+      .setPlaceholder("Select a song on this page to view card details...")
+      .setDisabled(disabled)
+      .addOptions(
+        pageSongs.map((song) => ({
+          label: (song.song.includes("(Album Card)")
+          ? song.album + " (Album Card) - " + song.artist
+          : song.song.replace(/<a?:[^:]+:\d+>/g, "").trim() + " — " + song.artist
+        ).slice(0, 100),
+          value: song.id,
+        })),
       );
-    components.push(buttonRow);
+
+    const selectRow =
+      new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+        selectMenu,
+      );
+    components.push(selectRow);
   }
+
+  const navButtons: ButtonBuilder[] = [];
+  if (totalPages > 1) {
+    navButtons.push(
+      new ButtonBuilder()
+        .setCustomId("collection-prev")
+        .setLabel("◀ Previous")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(disabled || safePage === 0),
+      new ButtonBuilder()
+        .setCustomId("collection-next")
+        .setLabel("Next ▶")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(disabled || safePage >= totalPages - 1),
+    );
+  }
+  navButtons.push(
+    new ButtonBuilder()
+      .setCustomId("collection-search")
+      .setLabel("🔍 Search")
+      .setStyle(ButtonStyle.Primary)
+      .setDisabled(disabled),
+  );
+  if (cleanQuery) {
+    navButtons.push(
+      new ButtonBuilder()
+        .setCustomId("collection-clear-search")
+        .setLabel("✖ Clear Search")
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(disabled),
+    );
+  }
+  components.push(
+    new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+      ...navButtons,
+    ),
+  );
 
   return { embeds: [embed], components, safePage };
 }
@@ -829,14 +853,28 @@ async function sendCollection(
     return;
   }
 
-  const groupedSongs = groupCardsBySong(cards);
+  const allGroupedSongs = groupCardsBySong(cards);
   let currentPage = 0;
+  let searchQuery = "";
   let inspectedSong: GroupedSong | null = null;
 
+  const getFilteredSongs = () => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allGroupedSongs;
+    return allGroupedSongs.filter(
+      (s) =>
+        s.song.replace(/<a?:[^:]+:\d+>/g, "").toLowerCase().includes(q) ||
+        s.artist.toLowerCase().includes(q) ||
+        s.album.toLowerCase().includes(q),
+    );
+  };
+
   const initialView = buildCollectionPageView(
-    groupedSongs,
+    getFilteredSongs(),
     targetUser.username,
     currentPage,
+    false,
+    searchQuery,
   );
 
   const replyMessage = await interaction.editReply({
@@ -858,35 +896,86 @@ async function sendCollection(
     }
 
     if (componentInteraction.isButton()) {
-      if (componentInteraction.customId === "collection-prev") {
-        currentPage = Math.max(0, currentPage - 1);
-      } else if (componentInteraction.customId === "collection-next") {
-        currentPage += 1;
-      } else if (componentInteraction.customId === "collection-back") {
-        inspectedSong = null;
+      if (componentInteraction.customId === "collection-search") {
+        const modalId = "collection-search-modal-" + Date.now();
+        const modal = new ModalBuilder()
+          .setCustomId(modalId)
+          .setTitle("Search Collection");
+        const queryInput = new TextInputBuilder()
+          .setCustomId("collection-search-input")
+          .setLabel("Song title, artist, or album")
+          .setStyle(TextInputStyle.Short)
+          .setPlaceholder("e.g. Frank Sinatra, Lemonade, 505...")
+          .setRequired(false)
+          .setValue(searchQuery);
+        modal.addComponents(
+          new ActionRowBuilder<TextInputBuilder>().addComponents(queryInput),
+        );
+        await componentInteraction.showModal(modal);
+        try {
+          const submitted = await componentInteraction.awaitModalSubmit({
+            filter: (m) =>
+              m.customId === modalId && m.user.id === interaction.user.id,
+            time: 60 * 1000,
+          });
+          await submitted.deferUpdate();
+          searchQuery = submitted.fields
+            .getTextInputValue("collection-search-input")
+            .trim();
+          currentPage = 0;
+          inspectedSong = null;
+          const updatedView = buildCollectionPageView(
+            getFilteredSongs(),
+            targetUser.username,
+            currentPage,
+            false,
+            searchQuery,
+          );
+          currentPage = updatedView.safePage;
+          await interaction.editReply({
+            embeds: updatedView.embeds,
+            components: updatedView.components,
+            files: [],
+          });
+        } catch {
+          // Modal closed or timed out
+        }
+        return;
       }
 
-      const updatedView = buildCollectionPageView(
-        groupedSongs,
-        targetUser.username,
-        currentPage,
-      );
-      currentPage = updatedView.safePage;
-
-      await componentInteraction.update({
-        embeds: updatedView.embeds,
-        components: updatedView.components,
-        files: [],
-      });
-      return;
-    }
+      if (componentInteraction.customId === "collection-clear-search") {
+        searchQuery = "";
+        currentPage = 0;
+        inspectedSong = null;
+} else if (componentInteraction.customId === "collection-prev") {
+currentPage = Math.max(0, currentPage - 1);
+} else if (componentInteraction.customId === "collection-next") {
+currentPage += 1;
+} else if (componentInteraction.customId === "collection-back") {
+inspectedSong = null;
+}
+const updatedView = buildCollectionPageView(
+getFilteredSongs(),
+targetUser.username,
+currentPage,
+false,
+searchQuery,
+);
+currentPage = updatedView.safePage;
+await componentInteraction.update({
+embeds: updatedView.embeds,
+components: updatedView.components,
+files: [],
+});
+return;
+}
 
     if (
       componentInteraction.isStringSelectMenu() &&
       componentInteraction.customId === "collection-inspect"
     ) {
       const selectedId = componentInteraction.values.at(0);
-      const selectedSong = groupedSongs.find((song) => song.id === selectedId);
+      const selectedSong = allGroupedSongs.find((song) => song.id === selectedId);
 
       if (!selectedSong) {
         await componentInteraction.reply({
