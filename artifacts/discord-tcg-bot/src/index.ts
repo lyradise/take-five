@@ -1351,432 +1351,618 @@ function buildMergeMenuView(
       });
       }
       function formatTradeOffer(card: OwnedCard | null, credits: number, accepted: boolean): string {
-      const status = accepted ? "✅ Accepted" : "⏳ Waiting to accept";
-      const parts: string[] = [];
-      if (card) parts.push(formatCompactStars(card.stars) + " " + card.song + " — " + card.artist + " (*" + card.album + "*)");
-      if (credits > 0) parts.push("**" + credits + "** credit" + (credits === 1 ? "" : "s"));
-      return parts.length > 0 ? parts.join("\n+ ") + "\n" + status : "Nothing offered yet · " + status;
+        const status = accepted ? "✅ Accepted" : "⏳ Waiting to accept";
+        const parts: string[] = [];
+        if (card) {
+          parts.push(
+            formatCompactStars(card.stars) +
+              " " +
+              card.song +
+              " — " +
+              card.artist +
+              " (*" +
+              card.album +
+              "*)",
+          );
+        }
+        if (credits > 0) {
+          parts.push("**" + credits + "** credit" + (credits === 1 ? "" : "s"));
+        }
+        return parts.length > 0 ? parts.join("\n+ ") + "\n" + status : "Nothing offered yet · " + status;
       }
+
       function buildTradeView(params: {
-      initiatorName: string;
-      initiatorCards: OwnedCard[];
-      initiatorOffer: OwnedCard | null;
-      initiatorCredits: number;
-      initiatorBalance: number;
-      initiatorAccepted: boolean;
-      targetName: string;
-      targetCards: OwnedCard[];
-      targetOffer: OwnedCard | null;
-      targetCredits: number;
-      targetBalance: number;
-      targetAccepted: boolean;
-      disabled?: boolean;
+        initiatorName: string;
+        initiatorCards: OwnedCard[];
+        initiatorSearch: string;
+        initiatorOffer: OwnedCard | null;
+        initiatorCredits: number;
+        initiatorBalance: number;
+        initiatorAccepted: boolean;
+        targetName: string;
+        targetCards: OwnedCard[];
+        targetSearch: string;
+        targetOffer: OwnedCard | null;
+        targetCredits: number;
+        targetBalance: number;
+        targetAccepted: boolean;
+        disabled?: boolean;
       }) {
-      const {
-      initiatorName,
-      initiatorCards,
-      initiatorOffer,
-      initiatorCredits,
-      initiatorBalance,
-      initiatorAccepted,
-      targetName,
-      targetCards,
-      targetOffer,
-      targetCredits,
-      targetBalance,
-      targetAccepted,
-      disabled = false,
-      } = params;
-      const embed = new EmbedBuilder()
-      .setColor(0x57b887)
-      .setTitle("Card Trade: " + initiatorName + " ⇄ " + targetName)
-      .setDescription(
-      "Both players: select a card from your dropdown below, then click Accept Trade once both offers are locked in.",
-      )
-      .addFields(
-      {
-      name: initiatorName + "'s Offer (" + initiatorBalance + " credits)",
-value: formatTradeOffer(initiatorOffer, initiatorCredits, initiatorAccepted),
-      inline: false,
-      },
-      {
-      name: targetName + "'s Offer",
-      value: formatTradeOffer(targetOffer, targetAccepted),
-      inline: false,
-      },
-      )
-      .setFooter({
-      text: "Changing a selected card automatically resets both acceptances.",
-      });
-      const sortForTrade = (list: OwnedCard[]) =>
-      [...list]
-      .sort((a, b) => b.stars - a.stars || a.song.localeCompare(b.song))
-      .slice(0, 24);
-      const initiatorMenu = new StringSelectMenuBuilder()
-      .setCustomId("trade-select-initiator")
-      .setPlaceholder(initiatorName + ": Choose a card to offer...")
-      .setDisabled(disabled)
-      .addOptions(
-      { label: "No Card (Credits Only)", description: "Clear card from offer", value: "none", default: !initiatorOffer },
-...sortForTrade(initiatorCards).map((card) => ({
-      label: (card.song + " (" + card.stars + "★)").slice(0, 100),
-      description: (card.artist + " · x" + card.quantity + " owned").slice(
-      0,
-      100,
-      ),
-      value: card.id + ":" + card.stars,
-      default:
-      initiatorOffer?.id === card.id &&
-      initiatorOffer?.stars === card.stars,
-      })),
-      );
-      const targetMenu = new StringSelectMenuBuilder()
-      .setCustomId("trade-select-target")
-      .setPlaceholder(targetName + ": Choose a card to offer...")
-      .setDisabled(disabled)
-      .addOptions(
-      { label: "No Card (Credits Only)", description: "Clear card from offer", value: "none", default: !targetOffer },
-...sortForTrade(targetCards).map((card) => ({
-      label: (card.song + " (" + card.stars + "★)").slice(0, 100),
-      description: (card.artist + " · x" + card.quantity + " owned").slice(
-      0,
-      100,
-      ),
-      value: card.id + ":" + card.stars,
-      default:
-      targetOffer?.id === card.id && targetOffer?.stars === card.stars,
-      })),
-      );
-      const acceptInitiatorButton = new ButtonBuilder()
-        .setCustomId("trade-accept-initiator")
-        .setLabel(
-          initiatorAccepted
-            ? "✅ " + initiatorName + " Confirmed"
-            : "Confirm (" + initiatorName + ")",
-        )
-        .setStyle(ButtonStyle.Success)
-        .setDisabled(
-          disabled || (!initiatorOffer && initiatorCredits <= 0) || (!targetOffer && targetCredits <= 0) || initiatorAccepted,
+        const {
+          initiatorName,
+          initiatorCards,
+          initiatorSearch,
+          initiatorOffer,
+          initiatorCredits,
+          initiatorBalance,
+          initiatorAccepted,
+          targetName,
+          targetCards,
+          targetSearch,
+          targetOffer,
+          targetCredits,
+          targetBalance,
+          targetAccepted,
+          disabled = false,
+        } = params;
+
+        const initiatorHasOffer = Boolean(initiatorOffer) || initiatorCredits > 0;
+        const targetHasOffer = Boolean(targetOffer) || targetCredits > 0;
+
+        const embed = new EmbedBuilder()
+          .setColor(0x57b887)
+          .setTitle("Trade: " + initiatorName + " ⇄ " + targetName)
+          .setDescription(
+            "Select a card from your dropdown (use **Search Card** to filter) and/or click **Credits** to offer credits, then click Confirm once both offers are locked in.",
+          )
+          .addFields(
+            {
+              name: initiatorName + "'s Offer (Balance: " + initiatorBalance + " credits)",
+              value: formatTradeOffer(initiatorOffer, initiatorCredits, initiatorAccepted),
+              inline: false,
+            },
+            {
+              name: targetName + "'s Offer (Balance: " + targetBalance + " credits)",
+              value: formatTradeOffer(targetOffer, targetCredits, targetAccepted),
+              inline: false,
+            },
+          )
+          .setFooter({
+            text: "Changing a card or credit amount automatically resets both acceptances.",
+          });
+
+        const filterAndSort = (list: OwnedCard[], query: string, selected: OwnedCard | null) => {
+          const q = query.trim().toLowerCase();
+          const filtered = q
+            ? list.filter(
+                (c) =>
+                  c.song.toLowerCase().includes(q) ||
+                  c.artist.toLowerCase().includes(q) ||
+                  c.album.toLowerCase().includes(q),
+              )
+            : list;
+          const sorted = [...filtered]
+            .sort((a, b) => b.stars - a.stars || a.song.localeCompare(b.song))
+            .slice(0, 24);
+          if (selected && !sorted.some((c) => c.id === selected.id && c.stars === selected.stars)) {
+            sorted.unshift(selected);
+            if (sorted.length > 24) sorted.pop();
+          }
+          return sorted;
+        };
+
+        const rows: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
+
+        if (initiatorCards.length > 0) {
+          const initVisible = filterAndSort(initiatorCards, initiatorSearch, initiatorOffer);
+          const initPlaceholder = initiatorSearch
+            ? initiatorName + " (Filter: " + initiatorSearch + ")"
+            : initiatorName + ": Choose a card (or None)...";
+          rows.push(
+            new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+              new StringSelectMenuBuilder()
+                .setCustomId("trade-select-initiator")
+                .setPlaceholder(initPlaceholder.slice(0, 150))
+                .setDisabled(disabled)
+                .addOptions([
+                  {
+                    label: "No Card (Credits Only)",
+                    description: "Clear card from offer",
+                    value: "none",
+                    default: !initiatorOffer,
+                  },
+                  ...initVisible.map((card) => ({
+                    label: (card.song + " (" + card.stars + "★)").slice(0, 100),
+                    description: (card.artist + " · x" + card.quantity + " owned").slice(0, 100),
+                    value: card.id + ":" + card.stars,
+                    default: initiatorOffer?.id === card.id && initiatorOffer?.stars === card.stars,
+                  })),
+                ]),
+            ),
+          );
+        }
+
+        if (targetCards.length > 0) {
+          const targVisible = filterAndSort(targetCards, targetSearch, targetOffer);
+          const targPlaceholder = targetSearch
+            ? targetName + " (Filter: " + targetSearch + ")"
+            : targetName + ": Choose a card (or None)...";
+          rows.push(
+            new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+              new StringSelectMenuBuilder()
+                .setCustomId("trade-select-target")
+                .setPlaceholder(targPlaceholder.slice(0, 150))
+                .setDisabled(disabled)
+                .addOptions([
+                  {
+                    label: "No Card (Credits Only)",
+                    description: "Clear card from offer",
+                    value: "none",
+                    default: !targetOffer,
+                  },
+                  ...targVisible.map((card) => ({
+                    label: (card.song + " (" + card.stars + "★)").slice(0, 100),
+                    description: (card.artist + " · x" + card.quantity + " owned").slice(0, 100),
+                    value: card.id + ":" + card.stars,
+                    default: targetOffer?.id === card.id && targetOffer?.stars === card.stars,
+                  })),
+                ]),
+            ),
+          );
+        }
+
+        const editRowButtons: ButtonBuilder[] = [];
+        if (initiatorCards.length > 0) {
+          editRowButtons.push(
+            new ButtonBuilder()
+              .setCustomId("trade-search-initiator")
+              .setLabel((initiatorSearch ? "🔍 " + initiatorName + " (" + initiatorSearch + ")" : "🔍 Search (" + initiatorName + ")").slice(0, 80))
+              .setStyle(ButtonStyle.Secondary)
+              .setDisabled(disabled),
+          );
+        }
+        if (targetCards.length > 0) {
+          editRowButtons.push(
+            new ButtonBuilder()
+              .setCustomId("trade-search-target")
+              .setLabel((targetSearch ? "🔍 " + targetName + " (" + targetSearch + ")" : "🔍 Search (" + targetName + ")").slice(0, 80))
+              .setStyle(ButtonStyle.Secondary)
+              .setDisabled(disabled),
+          );
+        }
+        editRowButtons.push(
+          new ButtonBuilder()
+            .setCustomId("trade-credits-initiator")
+            .setLabel(("Credits (" + initiatorName + ")").slice(0, 80))
+            .setStyle(ButtonStyle.Primary)
+            .setDisabled(disabled),
+          new ButtonBuilder()
+            .setCustomId("trade-credits-target")
+            .setLabel(("Credits (" + targetName + ")").slice(0, 80))
+            .setStyle(ButtonStyle.Primary)
+            .setDisabled(disabled),
         );
-      const acceptTargetButton = new ButtonBuilder()
-        .setCustomId("trade-accept-target")
-        .setLabel(
-          targetAccepted
-            ? "✅ " + targetName + " Confirmed"
-            : "Confirm (" + targetName + ")",
-        )
-        .setStyle(ButtonStyle.Success)
-        .setDisabled(
-          disabled || (!initiatorOffer && initiatorCredits <= 0) || (!targetOffer && targetCredits <= 0) || targetAccepted,
+        rows.push(
+          new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(...editRowButtons),
         );
-      const cancelButton = new ButtonBuilder()
-        .setCustomId("trade-cancel")
-        .setLabel("Cancel")
-        .setStyle(ButtonStyle.Danger)
-        .setDisabled(disabled);
-      return {
-        embeds: [embed],
-        components: [
-          new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-            initiatorMenu,
-          ),
-          new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
-            targetMenu,
-          ),
+
+        const acceptInitiatorButton = new ButtonBuilder()
+          .setCustomId("trade-accept-initiator")
+          .setLabel(
+            initiatorAccepted
+              ? "✅ " + initiatorName + " Confirmed"
+              : "Confirm (" + initiatorName + ")",
+          )
+          .setStyle(ButtonStyle.Success)
+          .setDisabled(
+            disabled || !initiatorHasOffer || !targetHasOffer || initiatorAccepted,
+          );
+        const acceptTargetButton = new ButtonBuilder()
+          .setCustomId("trade-accept-target")
+          .setLabel(
+            targetAccepted
+              ? "✅ " + targetName + " Confirmed"
+              : "Confirm (" + targetName + ")",
+          )
+          .setStyle(ButtonStyle.Success)
+          .setDisabled(
+            disabled || !initiatorHasOffer || !targetHasOffer || targetAccepted,
+          );
+        const cancelButton = new ButtonBuilder()
+          .setCustomId("trade-cancel")
+          .setLabel("Cancel")
+          .setStyle(ButtonStyle.Danger)
+          .setDisabled(disabled);
+
+        rows.push(
           new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
             acceptInitiatorButton,
             acceptTargetButton,
             cancelButton,
           ),
-        ],
-      };
+        );
+
+        return { embeds: [embed], components: rows };
       }
+
       async function sendTradeSession(
-      interaction: ChatInputCommandInteraction,
-      ): Promise {
-      const initiator = interaction.user;
-      const target = interaction.options.getUser("user", true);
-      if (target.bot) {
-      await interaction.editReply("You cannot trade cards with a bot.");
-      return;
-      }
-      if (target.id === initiator.id) {
-      await interaction.editReply("You cannot start a trade with yourself.");
-      return;
-      }
-      const [rawInitiatorCards, rawTargetCards] = await Promise.all([
-        getCollection(initiator.id),
-        getCollection(target.id),
-      ]);
-      const initiatorCards = rawInitiatorCards.filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
-      const targetCards = rawTargetCards.filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
-      if (initiatorCards.length === 0) {
-      await interaction.editReply(
-      "You don't have any cards to trade yet! Use /tcg open first.",
-      );
-      return;
-      }
-      if (targetCards.length === 0) {
-      await interaction.editReply(
-      target.username + " doesn't have any cards to trade yet!",
-      );
-      return;
-      }
-      let initiatorOffer: OwnedCard | null = null;
-      let targetOffer: OwnedCard | null = null;
-      let initiatorAccepted = false;
-      let targetAccepted = false;
-      let completed = false;
-      const initialView = buildTradeView({
-      initiatorName: initiator.username,
-      initiatorCards,
-      initiatorOffer,
-      initiatorAccepted,
-      targetName: target.username,
-      targetCards,
-      targetOffer,
-      targetAccepted,
-      });
-      const replyMessage = await interaction.editReply({
-      content:
-      "<@" +
-      target.id +
-      ">, " +
-      initiator.username +
-      " wants to trade cards with you!",
-      embeds: initialView.embeds,
-      components: initialView.components,
-      });
-      const collector = replyMessage.createMessageComponentCollector({
-      time: 3 * 60 * 1000,
-      });
-      collector.on("collect", async (componentInteraction) => {
-      const clickerId = componentInteraction.user.id;
-      if (clickerId !== initiator.id && clickerId !== target.id) {
-      await componentInteraction.reply({
-      content:
-      "Only " +
-      initiator.username +
-      " and " +
-      target.username +
-      " can interact with this trade.",
-      ephemeral: true,
-      });
-      return;
-      }
-      if (
-      componentInteraction.isButton() &&
-      componentInteraction.customId === "trade-cancel"
-      ) {
-      completed = true;
-      collector.stop("cancelled");
-      await componentInteraction.update({
-      content:
-      "❌ Trade cancelled by " +
-      componentInteraction.user.username +
-      ".",
-      embeds: [],
-      components: [],
-      });
-      return;
-      }
-      if (componentInteraction.isButton() && (componentInteraction.customId === "trade-credits-initiator" || componentInteraction.customId === "trade-credits-target")) {
+        interaction: ChatInputCommandInteraction,
+      ): Promise<void> {
+        const initiator = interaction.user;
+        const target = interaction.options.getUser("user", true);
+        if (target.bot) {
+          await interaction.editReply("You cannot trade with a bot.");
+          return;
+        }
+        if (target.id === initiator.id) {
+await interaction.editReply("You cannot start a trade with yourself.");
+return;
+}
+const [rawInitiatorCards, rawTargetCards, initBal, targBal] = await Promise.all([
+getCollection(initiator.id),
+getCollection(target.id),
+getPlayerBalance(initiator.id, initiator.username),
+getPlayerBalance(target.id, target.username),
+]);
+const initiatorCards = rawInitiatorCards.filter(
+(c) => !c.special && !c.imageFile?.startsWith("album-mastery-"),
+);
+const targetCards = rawTargetCards.filter(
+(c) => !c.special && !c.imageFile?.startsWith("album-mastery-"),
+);
+const initiatorBalance = initBal.credits;
+const targetBalance = targBal.credits;
+if (initiatorCards.length === 0 && initiatorBalance <= 0) {
+await interaction.editReply("You don't have any cards or credits to trade yet!");
+return;
+}
+if (targetCards.length === 0 && targetBalance <= 0) {
+await interaction.editReply(target.username + " doesn't have any cards or credits to trade yet!");
+return;
+}
+let initiatorSearch = "";
+let targetSearch = "";
+let initiatorOffer: OwnedCard | null = null;
+let targetOffer: OwnedCard | null = null;
+let initiatorCredits = 0;
+let targetCredits = 0;
+let initiatorAccepted = false;
+let targetAccepted = false;
+let completed = false;
+const renderTrade = (disabled = false) =>
+buildTradeView({
+initiatorName: initiator.username,
+initiatorCards,
+initiatorSearch,
+initiatorOffer,
+initiatorCredits,
+initiatorBalance,
+initiatorAccepted,
+targetName: target.username,
+targetCards,
+targetSearch,
+targetOffer,
+targetCredits,
+targetBalance,
+targetAccepted,
+disabled,
+});
+const initialView = renderTrade();
+const replyMessage = await interaction.editReply({
+content: "<@" + target.id + ">, " + initiator.username + " wants to trade with you!",
+embeds: initialView.embeds,
+components: initialView.components,
+});
+const collector = replyMessage.createMessageComponentCollector({
+time: 3 * 60 * 1000,
+});
+collector.on("collect", async (componentInteraction) => {
+const clickerId = componentInteraction.user.id;
+if (clickerId !== initiator.id && clickerId !== target.id) {
+await componentInteraction.reply({
+content:
+"Only " +
+initiator.username +
+" and " +
+target.username +
+" can interact with this trade.",
+ephemeral: true,
+});
+return;
+}
+if (
+componentInteraction.isButton() &&
+componentInteraction.customId === "trade-cancel"
+) {
+completed = true;
+collector.stop("cancelled");
+await componentInteraction.update({
+content: "❌ Trade cancelled by " + componentInteraction.user.username + ".",
+embeds: [],
+components: [],
+});
+return;
+}
+if (
+componentInteraction.isButton() &&
+(componentInteraction.customId === "trade-search-initiator" ||
+componentInteraction.customId === "trade-search-target")
+) {
+const isInit = componentInteraction.customId === "trade-search-initiator";
+if ((isInit && clickerId !== initiator.id) || (!isInit && clickerId !== target.id)) {
+await componentInteraction.reply({
+content: "❌ You can only search your own cards.",
+ephemeral: true,
+});
+return;
+}
+const modalId = "trade-search-" + Date.now();
+const modal = new ModalBuilder()
+.setCustomId(modalId)
+.setTitle("Search Your Cards");
+modal.addComponents(
+new ActionRowBuilder().addComponents(
+new TextInputBuilder()
+.setCustomId("q")
+.setLabel("Song title, artist, or album (blank to clear)")
+.setStyle(TextInputStyle.Short)
+.setRequired(false)
+.setValue(isInit ? initiatorSearch : targetSearch),
+),
+);
+await componentInteraction.showModal(modal);
+try {
+const sub = await componentInteraction.awaitModalSubmit({
+filter: (m) => m.customId === modalId && m.user.id === clickerId,
+time: 60000,
+});
+const q = sub.fields.getTextInputValue("q").trim();
+if (isInit) initiatorSearch = q;
+else targetSearch = q;
+const v = renderTrade();
+await sub.update({ embeds: v.embeds, components: v.components });
+} catch {}
+return;
+}
+if (
+componentInteraction.isButton() &&
+(componentInteraction.customId === "trade-credits-initiator" ||
+componentInteraction.customId === "trade-credits-target")
+) {
 const isInit = componentInteraction.customId === "trade-credits-initiator";
 if ((isInit && clickerId !== initiator.id) || (!isInit && clickerId !== target.id)) {
-await componentInteraction.reply({ content: "❌ You can only set your own credits.", ephemeral: true });
+await componentInteraction.reply({
+content: "❌ You can only set your own credits.",
+ephemeral: true,
+});
 return;
 }
 const maxBal = isInit ? initiatorBalance : targetBalance;
 const modalId = "trade-credits-" + Date.now();
-const modal = new ModalBuilder().setCustomId(modalId).setTitle("Offer Credits");
-modal.addComponents(new ActionRowBuilder().addComponents(
-new TextInputBuilder().setCustomId("amt").setLabel("Credits to offer (0 to " + maxBal + ")").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(isInit ? initiatorCredits : targetCredits))
-));
+const modal = new ModalBuilder()
+.setCustomId(modalId)
+.setTitle("Offer Credits");
+modal.addComponents(
+new ActionRowBuilder().addComponents(
+new TextInputBuilder()
+.setCustomId("amt")
+.setLabel("Credits to offer (0 to " + maxBal + ")")
+.setStyle(TextInputStyle.Short)
+.setRequired(true)
+.setValue(String(isInit ? initiatorCredits : targetCredits)),
+),
+);
 await componentInteraction.showModal(modal);
 try {
-const sub = await componentInteraction.awaitModalSubmit({ filter: (m) => m.customId === modalId && m.user.id === clickerId, time: 60000 });
+const sub = await componentInteraction.awaitModalSubmit({
+filter: (m) => m.customId === modalId && m.user.id === clickerId,
+time: 60000,
+});
 const raw = sub.fields.getTextInputValue("amt").trim();
 const val = Number.parseInt(raw, 10);
 if (!Number.isFinite(val) || val < 0 || String(val) !== raw || val > maxBal) {
-await sub.reply({ content: "❌ Enter a valid number between 0 and " + maxBal + ".", ephemeral: true });
+await sub.reply({
+content: "❌ Enter a valid number between 0 and " + maxBal + ".",
+ephemeral: true,
+});
 return;
 }
-if (isInit) initiatorCredits = val; else targetCredits = val;
+if (isInit) initiatorCredits = val;
+else targetCredits = val;
 initiatorAccepted = false;
 targetAccepted = false;
-const v = buildTradeView({ initiatorName: initiator.username, initiatorCards, initiatorOffer, initiatorCredits, initiatorBalance, initiatorAccepted, targetName: target.username, targetCards, targetOffer, targetCredits, targetBalance, targetAccepted });
+const v = renderTrade();
 await sub.update({ embeds: v.embeds, components: v.components });
 } catch {}
 return;
 }
 if (componentInteraction.isStringSelectMenu()) {
-        if (componentInteraction.customId === "trade-select-initiator") {
-          if (clickerId !== initiator.id) {
-            await componentInteraction.reply({
-              content: "❌ Only **" + initiator.username + "** can select from this dropdown.",
-              ephemeral: true,
-            });
-            return;
-          }
-        } else if (componentInteraction.customId === "trade-select-target") {
-          if (clickerId !== target.id) {
-            await componentInteraction.reply({
-              content: "❌ Only **" + target.username + "** can select from this dropdown.",
-              ephemeral: true,
-            });
-            return;
-          }
-        } else {
-          return;
-        }
-      const selected = componentInteraction.values.at(0);
-      if (!selected) return;
-      const splitIndex = selected.lastIndexOf(":");
-      const cardId = selected.slice(0, splitIndex);
-      const stars = Number.parseInt(selected.slice(splitIndex + 1), 10);
-      if (clickerId === initiator.id) {
-      initiatorOffer =
-      initiatorCards.find((c) => c.id === cardId && c.stars === stars) ??
-      null;
-      } else {
-      targetOffer =
-      targetCards.find((c) => c.id === cardId && c.stars === stars) ?? null;
-      }
-      initiatorAccepted = false;
-      targetAccepted = false;
-      const updatedView = buildTradeView({
-      initiatorName: initiator.username,
-      initiatorCards,
-      initiatorOffer,
-      initiatorAccepted,
-      targetName: target.username,
-      targetCards,
-      targetOffer,
-      targetAccepted,
-      });
-      await componentInteraction.update({
-      embeds: updatedView.embeds,
-      components: updatedView.components,
-      });
-      return;
-      }
-      if (
-        componentInteraction.isButton() &&
-        (componentInteraction.customId === "trade-accept-initiator" ||
-          componentInteraction.customId === "trade-accept-target")
-      ) {
-        if (
-          componentInteraction.customId === "trade-accept-initiator" &&
-          clickerId !== initiator.id
-        ) {
-          await componentInteraction.reply({
-            content: "❌ Only **" + initiator.username + "** can click their Confirm button.",
-            ephemeral: true,
-          });
-          return;
-        }
-        if (
-          componentInteraction.customId === "trade-accept-target" &&
-          clickerId !== target.id
-        ) {
-          await componentInteraction.reply({
-            content: "❌ Only **" + target.username + "** can click their Confirm button.",
-            ephemeral: true,
-          });
-          return;
-        }
-        if (!initiatorOffer || !targetOffer) {
-          await componentInteraction.reply({
-            content: "Both players must pick a card before confirming.",
-            ephemeral: true,
-          });
-          return;
-        }
-        if (clickerId === initiator.id) {
-          initiatorAccepted = true;
-        } else {
-          targetAccepted = true;
-        }
-      if (initiatorAccepted && targetAccepted) {
-      try {
-      const result = await executeCardTrade(
-      initiator.id,
-      initiator.username,
-      { cardId: initiatorOffer.id, stars: initiatorOffer.stars },
-      target.id,
-      target.username,
-      { cardId: targetOffer.id, stars: targetOffer.stars },
-      );
-      const [initiatorMastery, targetMastery] = await Promise.all([
-        checkAndGrantAlbumMastery(initiator.id),
-        checkAndGrantAlbumMastery(target.id),
-      ]);
-      await announceMasteryUnlocks(interaction.channel, initiator.id, initiatorMastery);
-      await announceMasteryUnlocks(interaction.channel, target.id, targetMastery);
-      const tradeMasteryNotes = "";
-      completed = true;
-      collector.stop("completed");
-      const summaryEmbed = new EmbedBuilder()
-      .setColor(0x57b887)
-      .setTitle("✅ Trade Complete!")
-      .addFields(
-      {
-      name: initiator.username + " received",
-      value:
-      formatCompactStars(result.cardReceivedByA.stars) +
-      " " +
-      result.cardReceivedByA.song +
-      " — " +
-      result.cardReceivedByA.artist,
-      inline: false,
-      },
-      {
-      name: target.username + " received",
-      value:
-      formatCompactStars(result.cardReceivedByB.stars) +
-      " " +
-      result.cardReceivedByB.song +
-      " — " +
-      result.cardReceivedByB.artist,
-      inline: false,
-      },
-      );
-      await componentInteraction.update({
-      content: tradeMasteryNotes,
-      embeds: [summaryEmbed],
-      components: [],
-      });
-      } catch (error) {
-      completed = true;
-      collector.stop("error");
-      const message =
-      error instanceof TradeError
-      ? error.message
-      : "Could not complete the trade due to a database error.";
-      await componentInteraction.update({
-      content: "❌ " + message,
-      embeds: [],
-      components: [],
-      });
-      }
-      return;
-      }
-      const waitingView = buildTradeView({
-      initiatorName: initiator.username,
-      initiatorCards,
-      initiatorOffer,
-      initiatorAccepted,
-      targetName: target.username,
-      targetCards,
-      targetOffer,
-      targetAccepted,
-      });
-      await componentInteraction.update({
-      embeds: waitingView.embeds,
-      components: waitingView.components,
-      });
-      }
-      });
+if (componentInteraction.customId === "trade-select-initiator") {
+if (clickerId !== initiator.id) {
+await componentInteraction.reply({
+content: "❌ Only " + initiator.username + " can select from this dropdown.",
+ephemeral: true,
+});
+return;
+}
+} else if (componentInteraction.customId === "trade-select-target") {
+if (clickerId !== target.id) {
+await componentInteraction.reply({
+content: "❌ Only " + target.username + " can select from this dropdown.",
+ephemeral: true,
+});
+return;
+}
+} else {
+return;
+}
+const selected = componentInteraction.values.at(0);
+if (!selected) return;
+if (selected === "none") {
+if (clickerId === initiator.id) initiatorOffer = null;
+else targetOffer = null;
+} else {
+const splitIndex = selected.lastIndexOf(":");
+const cardId = selected.slice(0, splitIndex);
+const stars = Number.parseInt(selected.slice(splitIndex + 1), 10);
+if (clickerId === initiator.id) {
+initiatorOffer =
+initiatorCards.find((c) => c.id === cardId && c.stars === stars) ?? null;
+} else {
+targetOffer =
+targetCards.find((c) => c.id === cardId && c.stars === stars) ?? null;
+}
+}
+initiatorAccepted = false;
+targetAccepted = false;
+const updatedView = renderTrade();
+await componentInteraction.update({
+embeds: updatedView.embeds,
+components: updatedView.components,
+});
+return;
+}
+if (
+componentInteraction.isButton() &&
+(componentInteraction.customId === "trade-accept-initiator" ||
+componentInteraction.customId === "trade-accept-target")
+) {
+if (
+componentInteraction.customId === "trade-accept-initiator" &&
+clickerId !== initiator.id
+) {
+await componentInteraction.reply({
+content: "❌ Only " + initiator.username + " can click their Confirm button.",
+ephemeral: true,
+});
+return;
+}
+if (
+componentInteraction.customId === "trade-accept-target" &&
+clickerId !== target.id
+) {
+await componentInteraction.reply({
+content: "❌ Only " + target.username + " can click their Confirm button.",
+ephemeral: true,
+});
+return;
+}
+if (
+(!initiatorOffer && initiatorCredits <= 0) ||
+(!targetOffer && targetCredits <= 0)
+) {
+await componentInteraction.reply({
+content: "Both players must offer a card or credits before confirming.",
+ephemeral: true,
+});
+return;
+}
+if (clickerId === initiator.id) initiatorAccepted = true;
+else targetAccepted = true;
+if (initiatorAccepted && targetAccepted) {
+try {
+const result = await executeCardTrade(
+initiator.id,
+initiator.username,
+{
+cardId: initiatorOffer?.id,
+stars: initiatorOffer?.stars,
+credits: initiatorCredits,
+},
+target.id,
+target.username,
+{
+cardId: targetOffer?.id,
+stars: targetOffer?.stars,
+credits: targetCredits,
+},
+);
+const [initiatorMastery, targetMastery] = await Promise.all([
+checkAndGrantAlbumMastery(initiator.id),
+checkAndGrantAlbumMastery(target.id),
+]);
+await announceMasteryUnlocks(interaction.channel, initiator.id, initiatorMastery);
+await announceMasteryUnlocks(interaction.channel, target.id, targetMastery);
+completed = true;
+collector.stop("completed");
+const receivedA = [
+result.cardReceivedByA
+? formatCompactStars(result.cardReceivedByA.stars) +
+" " +
+result.cardReceivedByA.song +
+" — " +
+result.cardReceivedByA.artist
+: "",
+result.creditsReceivedByA > 0
+? "" +
+result.creditsReceivedByA +
+" credit" +
+(result.creditsReceivedByA === 1 ? "" : "s")
+: "",
+]
+.filter(Boolean)
+.join("
++ ");
+const receivedB = [
+result.cardReceivedByB
+? formatCompactStars(result.cardReceivedByB.stars) +
+" " +
+result.cardReceivedByB.song +
+" — " +
+result.cardReceivedByB.artist
+: "",
+result.creditsReceivedByB > 0
+? "" +
+result.creditsReceivedByB +
+" credit" +
+(result.creditsReceivedByB === 1 ? "" : "s")
+: "",
+]
+.filter(Boolean)
+.join("
++ ");
+const summaryEmbed = new EmbedBuilder()
+.setColor(0x57b887)
+.setTitle("✅ Trade Complete!")
+.addFields(
+{
+name: initiator.username + " received",
+value: receivedA || "Nothing",
+inline: false,
+},
+{
+name: target.username + " received",
+value: receivedB || "Nothing",
+inline: false,
+},
+);
+await componentInteraction.update({
+content: "",
+embeds: [summaryEmbed],
+components: [],
+});
+} catch (error) {
+completed = true;
+collector.stop("error");
+const message =
+error instanceof TradeError
+? error.message
+: "Could not complete the trade due to a database error.";
+await componentInteraction.update({
+content: "❌ " + message,
+embeds: [],
+components: [],
+});
+}
+return;
+}
+const waitingView = renderTrade();
+await componentInteraction.update({
+embeds: waitingView.embeds,
+components: waitingView.components,
+});
+}
+});
       collector.on("end", async () => {
       if (completed) return;
       try {
