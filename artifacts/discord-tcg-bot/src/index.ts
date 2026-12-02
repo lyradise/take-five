@@ -1901,8 +1901,7 @@ result.creditsReceivedByA +
 : "",
 ]
 .filter(Boolean)
-.join("
-+ ");
+.join("\n+ ");
 const receivedB = [
 result.cardReceivedByB
 ? formatCompactStars(result.cardReceivedByB.stars) +
@@ -1919,8 +1918,7 @@ result.creditsReceivedByB +
 : "",
 ]
 .filter(Boolean)
-.join("
-+ ");
+.join("\n+ ");
 const summaryEmbed = new EmbedBuilder()
 .setColor(0x57b887)
 .setTitle("✅ Trade Complete!")
