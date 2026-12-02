@@ -2026,7 +2026,7 @@ export async function getFeaturedShop(nowMs: number = Date.now()): Promise<{
   const nextRotationAt = new Date((rotationIndex + 1) * SHOP_ROTATION_MS);
   const activeCards = (await getActiveMusicCards()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
   const shuffled = seededShuffle(activeCards, rotationIndex);
-  const featured = shuffled.slice(0, 3).map((card) => ({
+  const featured = shuffled.slice(0, 5).map((card) => ({
     ...card,
     stars: 5,
   }));
