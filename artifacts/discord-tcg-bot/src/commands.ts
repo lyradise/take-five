@@ -61,7 +61,7 @@ export const tcgCommand = new SlashCommandBuilder()
   .addSubcommand((subcommand) =>
     subcommand
       .setName("shop")
-      .setDescription("Browse and buy 3 featured 5★ cards (rotates every 5 days)"),
+      .setDescription("Browse and buy 5 featured 5★ cards (rotates every 5 days)"),
   )
   .addSubcommand((subcommand) =>
     subcommand
