@@ -96,8 +96,9 @@ export class TradeError extends Error {
 }
 
 export type TradeItem = {
-  cardId: string;
-  stars: number;
+  cardId?: string;
+  stars?: number;
+  credits?: number;
 };
 
 export async function executeCardTrade(
@@ -108,8 +109,10 @@ export async function executeCardTrade(
   playerBUsername: string,
   offerB: TradeItem,
 ): Promise<{
-  cardReceivedByA: MusicCard;
-  cardReceivedByB: MusicCard;
+  cardReceivedByA: MusicCard | null;
+  creditsReceivedByA: number;
+  cardReceivedByB: MusicCard | null;
+  creditsReceivedByB: number;
 }> {
   if (playerAId === playerBId) {
     throw new TradeError("You cannot trade with yourself.");
@@ -137,77 +140,52 @@ export async function executeCardTrade(
         });
     }
 
+    const creditsA = Math.max(0, Math.floor(offerA.credits ?? 0));
+    const creditsB = Math.max(0, Math.floor(offerB.credits ?? 0));
+    const hasCardA = Boolean(offerA.cardId && offerA.stars);
+    const hasCardB = Boolean(offerB.cardId && offerB.stars);
+    if (!hasCardA && creditsA <= 0) throw new TradeError(`${playerAUsername} must offer a card or credits.`);
+    if (!hasCardB && creditsB <= 0) throw new TradeError(`${playerBUsername} must offer a card or credits.`);
+
     // Lock player rows in deterministic ID order to prevent deadlocks
     const [firstLockId, secondLockId] =
       playerAId < playerBId ? [playerAId, playerBId] : [playerBId, playerAId];
 
-    await transaction
+    const [firstLocked] = await transaction
       .select()
       .from(tcgPlayers)
       .where(eq(tcgPlayers.discordUserId, firstLockId))
       .for("update");
 
-    await transaction
+    const [secondLocked] = await transaction
       .select()
       .from(tcgPlayers)
       .where(eq(tcgPlayers.discordUserId, secondLockId))
       .for("update");
 
-    // Verify both cards exist and are active
-    const [cardAInfo] = await transaction
-      .select()
-      .from(tcgCards)
-      .where(and(eq(tcgCards.id, offerA.cardId), eq(tcgCards.isActive, true)));
+    const rowA = firstLockId === playerAId ? firstLocked : secondLocked;
+    const rowB = firstLockId === playerBId ? firstLocked : secondLocked;
+    if (!rowA || rowA.credits < creditsA) throw new TradeError(`${playerAUsername} doesn't have ${creditsA} credits.`);
+    if (!rowB || rowB.credits < creditsB) throw new TradeError(`${playerBUsername} doesn't have ${creditsB} credits.`);
 
-    const [cardBInfo] = await transaction
-      .select()
-      .from(tcgCards)
-      .where(and(eq(tcgCards.id, offerB.cardId), eq(tcgCards.isActive, true)));
-
-    const mappedA = cardAInfo ? toMusicCard(cardAInfo) : null;
-    const mappedB = cardBInfo ? toMusicCard(cardBInfo) : null;
-
-    if (!mappedA || !mappedB) {
-      throw new TradeError("One of the selected song cards is no longer active.");
+    let mappedA: MusicCard | null = null;
+    let stackA: { quantity: number } | undefined;
+    if (hasCardA && offerA.cardId && offerA.stars) {
+      const [cardAInfo] = await transaction.select().from(tcgCards).where(and(eq(tcgCards.id, offerA.cardId), eq(tcgCards.isActive, true)));
+      mappedA = cardAInfo ? toMusicCard(cardAInfo) : null;
+      if (!mappedA) throw new TradeError("One of the selected song cards is no longer active.");
+      [stackA] = await transaction.select().from(tcgPlayerCards).where(and(eq(tcgPlayerCards.discordUserId, playerAId), eq(tcgPlayerCards.cardId, offerA.cardId), eq(tcgPlayerCards.stars, offerA.stars), eq(tcgPlayerCards.special, false))).for("update");
+      if (!stackA || stackA.quantity < 1) throw new TradeError(`${playerAUsername} no longer has a ${offerA.stars}★ copy of ${mappedA.song}.`);
     }
 
-    // Lock and verify both players still own at least 1 copy of their offered card
-    const [stackA] = await transaction
-      .select()
-      .from(tcgPlayerCards)
-      .where(
-        and(
-          eq(tcgPlayerCards.discordUserId, playerAId),
-          eq(tcgPlayerCards.cardId, offerA.cardId),
-          eq(tcgPlayerCards.stars, offerA.stars),
-          eq(tcgPlayerCards.special, false),
-        ),
-      )
-      .for("update");
-
-    if (!stackA || stackA.quantity < 1) {
-      throw new TradeError(
-        `${playerAUsername} no longer has a ${offerA.stars}★ copy of ${mappedA.song}.`,
-      );
-    }
-
-    const [stackB] = await transaction
-      .select()
-      .from(tcgPlayerCards)
-      .where(
-        and(
-          eq(tcgPlayerCards.discordUserId, playerBId),
-          eq(tcgPlayerCards.cardId, offerB.cardId),
-          eq(tcgPlayerCards.stars, offerB.stars),
-          eq(tcgPlayerCards.special, false),
-        ),
-      )
-      .for("update");
-
-    if (!stackB || stackB.quantity < 1) {
-      throw new TradeError(
-        `${playerBUsername} no longer has a ${offerB.stars}★ copy of ${mappedB.song}.`,
-      );
+    let mappedB: MusicCard | null = null;
+    let stackB: { quantity: number } | undefined;
+    if (hasCardB && offerB.cardId && offerB.stars) {
+      const [cardBInfo] = await transaction.select().from(tcgCards).where(and(eq(tcgCards.id, offerB.cardId), eq(tcgCards.isActive, true)));
+      mappedB = cardBInfo ? toMusicCard(cardBInfo) : null;
+      if (!mappedB) throw new TradeError("One of the selected song cards is no longer active.");
+      [stackB] = await transaction.select().from(tcgPlayerCards).where(and(eq(tcgPlayerCards.discordUserId, playerBId), eq(tcgPlayerCards.cardId, offerB.cardId), eq(tcgPlayerCards.stars, offerB.stars), eq(tcgPlayerCards.special, false))).for("update");
+      if (!stackB || stackB.quantity < 1) throw new TradeError(`${playerBUsername} no longer has a ${offerB.stars}★ copy of ${mappedB.song}.`);
     }
 
     // Helper to decrement sender stack
@@ -222,8 +200,8 @@ export async function executeCardTrade(
           .where(
             and(
               eq(tcgPlayerCards.discordUserId, ownerId),
-              eq(tcgPlayerCards.cardId, offer.cardId),
-              eq(tcgPlayerCards.stars, offer.stars),
+              eq(tcgPlayerCards.cardId, offer.cardId!),
+              eq(tcgPlayerCards.stars, offer.stars!),
               eq(tcgPlayerCards.special, false),
             ),
           );
@@ -234,8 +212,8 @@ export async function executeCardTrade(
           .where(
             and(
               eq(tcgPlayerCards.discordUserId, ownerId),
-              eq(tcgPlayerCards.cardId, offer.cardId),
-              eq(tcgPlayerCards.stars, offer.stars),
+              eq(tcgPlayerCards.cardId, offer.cardId!),
+              eq(tcgPlayerCards.stars, offer.stars!),
               eq(tcgPlayerCards.special, false),
             ),
           );
@@ -248,8 +226,8 @@ export async function executeCardTrade(
         .insert(tcgPlayerCards)
         .values({
           discordUserId: recipientId,
-          cardId: offer.cardId,
-          stars: offer.stars,
+          cardId: offer.cardId!,
+          stars: offer.stars!,
           quantity: 1,
           special: false,
         })
@@ -264,15 +242,24 @@ export async function executeCardTrade(
         });
     };
 
-    // Execute swap
-    await removeOneCopy(playerAId, offerA, stackA.quantity);
-    await removeOneCopy(playerBId, offerB, stackB.quantity);
-    await addOneCopy(playerBId, offerA);
-    await addOneCopy(playerAId, offerB);
+    if (hasCardA && stackA) {
+      await removeOneCopy(playerAId, offerA, stackA.quantity);
+      await addOneCopy(playerBId, offerA);
+    }
+    if (hasCardB && stackB) {
+      await removeOneCopy(playerBId, offerB, stackB.quantity);
+      await addOneCopy(playerAId, offerB);
+    }
+    if (creditsA !== creditsB) {
+      await transaction.update(tcgPlayers).set({ credits: rowA.credits - creditsA + creditsB }).where(eq(tcgPlayers.discordUserId, playerAId));
+      await transaction.update(tcgPlayers).set({ credits: rowB.credits - creditsB + creditsA }).where(eq(tcgPlayers.discordUserId, playerBId));
+    }
 
     return {
-      cardReceivedByA: { ...mappedB, stars: offerB.stars },
-      cardReceivedByB: { ...mappedA, stars: offerA.stars },
+      cardReceivedByA: mappedB && offerB.stars ? { ...mappedB, stars: offerB.stars } : null,
+      creditsReceivedByA: creditsB,
+      cardReceivedByB: mappedA && offerA.stars ? { ...mappedA, stars: offerA.stars } : null,
+      creditsReceivedByB: creditsA,
     };
   });
 }

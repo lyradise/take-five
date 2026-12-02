@@ -1040,7 +1040,7 @@ function buildMergeMenuView(
       username: string,
       disabled: boolean = false,
       ) {
-      const visibleItems = mergeable.slice(0, 25);
+      const visibleItems = mergeable.slice(0, 24);
       const lines = visibleItems.map((card, idx) => {
       const nextStars = card.stars + 1;
       return (
@@ -1353,29 +1353,25 @@ function buildMergeMenuView(
       }
       });
       }
-      function formatTradeOffer(card: OwnedCard | null, accepted: boolean): string {
-      if (!card) return "No card selected yet";
+      function formatTradeOffer(card: OwnedCard | null, credits: number, accepted: boolean): string {
       const status = accepted ? "✅ Accepted" : "⏳ Waiting to accept";
-      return (
-      formatCompactStars(card.stars) +
-      " " +
-      card.song +
-      " — " +
-      card.artist +
-      "\n*" +
-      card.album +
-      "* · " +
-      status
-      );
+      const parts: string[] = [];
+      if (card) parts.push(formatCompactStars(card.stars) + " " + card.song + " — " + card.artist + " (*" + card.album + "*)");
+      if (credits > 0) parts.push("**" + credits + "** credit" + (credits === 1 ? "" : "s"));
+      return parts.length > 0 ? parts.join("\n+ ") + "\n" + status : "Nothing offered yet · " + status;
       }
       function buildTradeView(params: {
       initiatorName: string;
       initiatorCards: OwnedCard[];
       initiatorOffer: OwnedCard | null;
+      initiatorCredits: number;
+      initiatorBalance: number;
       initiatorAccepted: boolean;
       targetName: string;
       targetCards: OwnedCard[];
       targetOffer: OwnedCard | null;
+      targetCredits: number;
+      targetBalance: number;
       targetAccepted: boolean;
       disabled?: boolean;
       }) {
@@ -1383,10 +1379,14 @@ function buildMergeMenuView(
       initiatorName,
       initiatorCards,
       initiatorOffer,
+      initiatorCredits,
+      initiatorBalance,
       initiatorAccepted,
       targetName,
       targetCards,
       targetOffer,
+      targetCredits,
+      targetBalance,
       targetAccepted,
       disabled = false,
       } = params;
@@ -1398,8 +1398,8 @@ function buildMergeMenuView(
       )
       .addFields(
       {
-      name: initiatorName + "'s Offer",
-      value: formatTradeOffer(initiatorOffer, initiatorAccepted),
+      name: initiatorName + "'s Offer (" + initiatorBalance + " credits)",
+value: formatTradeOffer(initiatorOffer, initiatorCredits, initiatorAccepted),
       inline: false,
       },
       {
@@ -1414,13 +1414,14 @@ function buildMergeMenuView(
       const sortForTrade = (list: OwnedCard[]) =>
       [...list]
       .sort((a, b) => b.stars - a.stars || a.song.localeCompare(b.song))
-      .slice(0, 25);
+      .slice(0, 24);
       const initiatorMenu = new StringSelectMenuBuilder()
       .setCustomId("trade-select-initiator")
       .setPlaceholder(initiatorName + ": Choose a card to offer...")
       .setDisabled(disabled)
       .addOptions(
-      sortForTrade(initiatorCards).map((card) => ({
+      { label: "No Card (Credits Only)", description: "Clear card from offer", value: "none", default: !initiatorOffer },
+...sortForTrade(initiatorCards).map((card) => ({
       label: (card.song + " (" + card.stars + "★)").slice(0, 100),
       description: (card.artist + " · x" + card.quantity + " owned").slice(
       0,
@@ -1437,7 +1438,8 @@ function buildMergeMenuView(
       .setPlaceholder(targetName + ": Choose a card to offer...")
       .setDisabled(disabled)
       .addOptions(
-      sortForTrade(targetCards).map((card) => ({
+      { label: "No Card (Credits Only)", description: "Clear card from offer", value: "none", default: !targetOffer },
+...sortForTrade(targetCards).map((card) => ({
       label: (card.song + " (" + card.stars + "★)").slice(0, 100),
       description: (card.artist + " · x" + card.quantity + " owned").slice(
       0,
@@ -1457,7 +1459,7 @@ function buildMergeMenuView(
         )
         .setStyle(ButtonStyle.Success)
         .setDisabled(
-          disabled || !initiatorOffer || !targetOffer || initiatorAccepted,
+          disabled || (!initiatorOffer && initiatorCredits <= 0) || (!targetOffer && targetCredits <= 0) || initiatorAccepted,
         );
       const acceptTargetButton = new ButtonBuilder()
         .setCustomId("trade-accept-target")
@@ -1468,7 +1470,7 @@ function buildMergeMenuView(
         )
         .setStyle(ButtonStyle.Success)
         .setDisabled(
-          disabled || !initiatorOffer || !targetOffer || targetAccepted,
+          disabled || (!initiatorOffer && initiatorCredits <= 0) || (!targetOffer && targetCredits <= 0) || targetAccepted,
         );
       const cancelButton = new ButtonBuilder()
         .setCustomId("trade-cancel")
@@ -1581,7 +1583,36 @@ function buildMergeMenuView(
       });
       return;
       }
-      if (componentInteraction.isStringSelectMenu()) {
+      if (componentInteraction.isButton() && (componentInteraction.customId === "trade-credits-initiator" || componentInteraction.customId === "trade-credits-target")) {
+const isInit = componentInteraction.customId === "trade-credits-initiator";
+if ((isInit && clickerId !== initiator.id) || (!isInit && clickerId !== target.id)) {
+await componentInteraction.reply({ content: "❌ You can only set your own credits.", ephemeral: true });
+return;
+}
+const maxBal = isInit ? initiatorBalance : targetBalance;
+const modalId = "trade-credits-" + Date.now();
+const modal = new ModalBuilder().setCustomId(modalId).setTitle("Offer Credits");
+modal.addComponents(new ActionRowBuilder().addComponents(
+new TextInputBuilder().setCustomId("amt").setLabel("Credits to offer (0 to " + maxBal + ")").setStyle(TextInputStyle.Short).setRequired(true).setValue(String(isInit ? initiatorCredits : targetCredits))
+));
+await componentInteraction.showModal(modal);
+try {
+const sub = await componentInteraction.awaitModalSubmit({ filter: (m) => m.customId === modalId && m.user.id === clickerId, time: 60000 });
+const raw = sub.fields.getTextInputValue("amt").trim();
+const val = Number.parseInt(raw, 10);
+if (!Number.isFinite(val) || val < 0 || String(val) !== raw || val > maxBal) {
+await sub.reply({ content: "❌ Enter a valid number between 0 and " + maxBal + ".", ephemeral: true });
+return;
+}
+if (isInit) initiatorCredits = val; else targetCredits = val;
+initiatorAccepted = false;
+targetAccepted = false;
+const v = buildTradeView({ initiatorName: initiator.username, initiatorCards, initiatorOffer, initiatorCredits, initiatorBalance, initiatorAccepted, targetName: target.username, targetCards, targetOffer, targetCredits, targetBalance, targetAccepted });
+await sub.update({ embeds: v.embeds, components: v.components });
+} catch {}
+return;
+}
+if (componentInteraction.isStringSelectMenu()) {
         if (componentInteraction.customId === "trade-select-initiator") {
           if (clickerId !== initiator.id) {
             await componentInteraction.reply({
