@@ -18,6 +18,7 @@ import {
 import { access, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { starterCards } from "./data/cards";
+import { tcgCommand } from "./commands";
 import {
   addCreditsAdmin,
   buyFeaturedShopCard,
@@ -4995,6 +4996,15 @@ async function start() {
       await handleInteraction(interaction as ChatInputCommandInteraction);
       });
       client.once(Events.ClientReady, (readyClient) => {
+  try {
+    if (client.application) {
+      await client.application.commands.create(tcgCommand.toJSON());
+      console.info("Synced /tcg slash command with Discord.");
+    }
+  } catch (err) {
+    console.error("Failed to sync /tcg slash command:", err);
+  }
+
       console.info(
       "Discord music-card bot is online as " + readyClient.user.tag + ".",
       );
