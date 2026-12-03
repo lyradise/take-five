@@ -30,6 +30,9 @@ import {
   setPlayerShowcaseMat,
   updateShowcaseMat,
   getFeaturedShop,
+  getQuicksellValue,
+  quicksellSingleStack,
+  quicksellBulk,
   SHOP_CARD_PRICE,
   checkAndGrantAlbumMastery,
   closeDatabase,
@@ -3444,6 +3447,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
           subcommand !== "rates" &&
           subcommand !== "catalog" &&
           subcommand !== "shop" &&
+          subcommand !== "quicksell" &&
           subcommand !== "showcase",
       });
       try {
@@ -4327,7 +4331,156 @@ components: expiredPayload.components,
 return;
 }
 
+if (subcommand === "quicksell") {
+      let searchQuery = "";
+      let selectedKey: string | null = null;
+      let pendingBulkMode: "duplicates" | "1star" | "2star" | "3star" | null = null;
+
+      const loadSellable = async () => {
+        const [rawCards, bal] = await Promise.all([
+          getCollection(interaction.user.id),
+          getPlayerBalance(interaction.user.id, interaction.user.username),
+        ]);
+        const cards = rawCards.filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
+        return { cards, balance: bal.credits };
+      };
+
+      const renderQuicksellView = async (statusNote: string = "", disabled: boolean = false) => {
+        const { cards, balance } = await loadSellable();
+        if (cards.length === 0) {
+          const emptyEmbed = new EmbedBuilder()
+            .setColor(0xe67e22)
+            .setTitle(interaction.user.username + "'s Quicksell")
+            .setDescription((statusNote ? statusNote + "\n\n" : "") + "You don't have any cards left to quicksell.\nYour Balance: **" + balance + " " + CURRENCY_NAME + "**");
+          return { embeds: [emptyEmbed], components: [] };
+        }
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = q ? cards.filter((c) => c.song.toLowerCase().includes(q) || c.artist.toLowerCase().includes(q) || c.album.toLowerCase().includes(q)) : cards;
+        const visible = [...filtered].sort((a, b) => a.stars - b.stars || a.song.localeCompare(b.song)).slice(0, 25);
+        let selectedCard = selectedKey ? cards.find((c) => c.id + ":" + c.stars === selectedKey) ?? null : null;
+        if (!selectedCard && visible.length > 0) {
+          selectedCard = visible[0];
+          selectedKey = selectedCard.id + ":" + selectedCard.stars;
+        }
+        let dupCount = 0, dupCredits = 0, oneStarCount = 0, twoStarCount = 0, threeStarCount = 0;
+        for (const c of cards) {
+          const val = getQuicksellValue(c.stars);
+          if (c.quantity > 1) { dupCount += c.quantity - 1; dupCredits += (c.quantity - 1) * val; }
+          if (c.stars === 1) oneStarCount += c.quantity;
+          if (c.stars === 2) twoStarCount += c.quantity;
+          if (c.stars === 3) threeStarCount += c.quantity;
+        }
+        const rateLine = formatCompactStars(1) + " = **1** · " + formatCompactStars(2) + " = **2** · " + formatCompactStars(3) + " = **2** · " + formatCompactStars(4) + " = **3** · " + formatCompactStars(5) + " = **5** " + CURRENCY_NAME;
+        const selectedSummary = selectedCard
+          ? "**Selected:** " + formatCompactStars(selectedCard.stars) + " **" + selectedCard.song + "** — " + selectedCard.artist + " (x" + selectedCard.quantity + " owned · **" + getQuicksellValue(selectedCard.stars) + "** " + CURRENCY_NAME + " each)"
+          : "No matching cards found for **" + searchQuery + "**.";
+        const embed = new EmbedBuilder()
+          .setColor(0xe67e22)
+          .setTitle(interaction.user.username + "'s Quicksell")
+          .setDescription((statusNote ? statusNote + "\n\n" : "") + "Rates: " + rateLine + "\nYour Balance: **" + balance + " " + CURRENCY_NAME + "**" + (searchQuery ? "\nFilter: **" + searchQuery + "**" : "") + "\n\n" + selectedSummary);
+        const rows: ActionRowBuilder<MessageActionRowComponentBuilder>[] = [];
+        if (visible.length > 0) {
+          rows.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+            new StringSelectMenuBuilder().setCustomId("qs-select").setPlaceholder("Choose a card to quicksell...").setDisabled(disabled).addOptions(
+              visible.map((c) => ({
+                label: (c.song + " (" + c.stars + "★) — " + getQuicksellValue(c.stars) + " " + CURRENCY_NAME).slice(0, 100),
+                description: (c.artist + " · x" + c.quantity + " owned").slice(0, 100),
+                value: c.id + ":" + c.stars,
+                default: selectedKey === c.id + ":" + c.stars,
+              }))
+            )
+          ));
+        }
+        const unitVal = selectedCard ? getQuicksellValue(selectedCard.stars) : 0;
+        const allVal = selectedCard ? selectedCard.quantity * unitVal : 0;
+        rows.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+          new ButtonBuilder().setCustomId("qs-sell-one").setLabel(selectedCard ? "Quicksell 1 (+" + unitVal + ")" : "Quicksell 1").setStyle(ButtonStyle.Danger).setDisabled(disabled || !selectedCard),
+          new ButtonBuilder().setCustomId("qs-sell-stack").setLabel(selectedCard ? "Quicksell All x" + selectedCard.quantity + " (+" + allVal + ")" : "Quicksell Stack").setStyle(ButtonStyle.Danger).setDisabled(disabled || !selectedCard || selectedCard.quantity <= 1),
+          new ButtonBuilder().setCustomId("qs-search").setLabel(searchQuery ? "🔍 Filter: " + searchQuery.slice(0, 20) : "🔍 Search").setStyle(ButtonStyle.Secondary).setDisabled(disabled),
+        ));
+        rows.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
+          new ButtonBuilder().setCustomId("qs-bulk-dups").setLabel(pendingBulkMode === "duplicates" ? "Confirm Sell " + dupCount + " Dups (+" + dupCredits + ")?" : "Sell All Dups (" + dupCount + " · +" + dupCredits + ")").setStyle(pendingBulkMode === "duplicates" ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(disabled || dupCount === 0),
+          new ButtonBuilder().setCustomId("qs-bulk-1star").setLabel(pendingBulkMode === "1star" ? "Confirm Sell All " + oneStarCount + " 1★?" : "Sell All 1★ (" + oneStarCount + ")").setStyle(pendingBulkMode === "1star" ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(disabled || oneStarCount === 0),
+          new ButtonBuilder().setCustomId("qs-bulk-2star").setLabel(pendingBulkMode === "2star" ? "Confirm Sell All " + twoStarCount + " 2★?" : "Sell All 2★ (" + twoStarCount + ")").setStyle(pendingBulkMode === "2star" ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(disabled || twoStarCount === 0),
+          new ButtonBuilder().setCustomId("qs-bulk-3star").setLabel(pendingBulkMode === "3star" ? "Confirm Sell All " + threeStarCount + " 3★?" : "Sell All 3★ (" + threeStarCount + ")").setStyle(pendingBulkMode === "3star" ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(disabled || threeStarCount === 0),
+        ));
+        return { embeds: [embed], components: rows };
+      };
+
+      const initialView = await renderQuicksellView();
+      const replyMessage = await interaction.editReply({ embeds: initialView.embeds, components: initialView.components });
+      const collector = replyMessage.createMessageComponentCollector({ time: 3 * 60 * 1000 });
+      let busy = false;
+      collector.on("collect", async (ci) => {
+        if (ci.user.id !== interaction.user.id) { await ci.reply({ content: "Run `/tcg quicksell` yourself to quicksell your own cards.", ephemeral: true }); return; }
+        if (busy) { await ci.deferUpdate().catch(() => {}); return; }
+        busy = true;
+        try {
+          if (ci.isStringSelectMenu() && ci.customId === "qs-select") {
+            selectedKey = ci.values.at(0) ?? null;
+            pendingBulkMode = null;
+            const v = await renderQuicksellView();
+            await ci.update({ embeds: v.embeds, components: v.components });
+            return;
+          }
+          if (ci.isButton() && ci.customId === "qs-search") {
+            const modalId = "qs-search-" + Date.now();
+            const modal = new ModalBuilder().setCustomId(modalId).setTitle("Search Cards to Quicksell");
+            modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(new TextInputBuilder().setCustomId("q").setLabel("Song title, artist, or album (blank to clear)").setStyle(TextInputStyle.Short).setRequired(false).setValue(searchQuery)));
+            await ci.showModal(modal);
+            try {
+              const sub = await ci.awaitModalSubmit({ filter: (m) => m.customId === modalId && m.user.id === interaction.user.id, time: 60000 });
+              searchQuery = sub.fields.getTextInputValue("q").trim();
+              selectedKey = null;
+              pendingBulkMode = null;
+              const v = await renderQuicksellView();
+              await sub.update({ embeds: v.embeds, components: v.components });
+            } catch {}
+            return;
+          }
+          if (ci.isButton() && (ci.customId === "qs-sell-one" || ci.customId === "qs-sell-stack")) {
+            if (!selectedKey) { await ci.deferUpdate(); return; }
+            const splitIdx = selectedKey.lastIndexOf(":");
+            const cardId = selectedKey.slice(0, splitIdx);
+            const stars = Number.parseInt(selectedKey.slice(splitIdx + 1), 10);
+            const { cards } = await loadSellable();
+            const targetCard = cards.find((c) => c.id === cardId && c.stars === stars);
+            if (!targetCard) { const v = await renderQuicksellView("That card stack is no longer available."); await ci.update({ embeds: v.embeds, components: v.components }); return; }
+            const qty = ci.customId === "qs-sell-stack" ? targetCard.quantity : 1;
+            const res = await quicksellSingleStack(interaction.user.id, interaction.user.username, cardId, stars, qty);
+            pendingBulkMode = null;
+            const v = await renderQuicksellView("✅ Quicksold **" + res.soldCount + "×** " + formatCompactStars(res.stars) + " **" + res.card.song + "** for **+" + res.creditsEarned + " " + CURRENCY_NAME + "**!");
+            await ci.update({ embeds: v.embeds, components: v.components });
+            return;
+          }
+          if (ci.isButton() && ci.customId.startsWith("qs-bulk-")) {
+            const modeMap: Record<string, "duplicates" | "1star" | "2star" | "3star"> = { "qs-bulk-dups": "duplicates", "qs-bulk-1star": "1star", "qs-bulk-2star": "2star", "qs-bulk-3star": "3star" };
+            const clickedMode = modeMap[ci.customId];
+            if (!clickedMode) return;
+            if (pendingBulkMode !== clickedMode) {
+              pendingBulkMode = clickedMode;
+              const v = await renderQuicksellView("⚠️ Click the green **Confirm** button again to complete that bulk quicksell.");
+              await ci.update({ embeds: v.embeds, components: v.components });
+              return;
+            }
+            pendingBulkMode = null;
+            const res = await quicksellBulk(interaction.user.id, interaction.user.username, clickedMode);
+            const v = await renderQuicksellView("✅ Quicksold **" + res.soldCount + "** card" + (res.soldCount === 1 ? "" : "s") + " for **+" + res.creditsEarned + " " + CURRENCY_NAME + "**!");
+            await ci.update({ embeds: v.embeds, components: v.components });
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Could not complete quicksell.";
+          await ci.reply({ content: "❌ " + msg, ephemeral: true }).catch(() => {});
+        } finally { busy = false; }
+      });
+      collector.on("end", async () => {
+        try { const v = await renderQuicksellView("", true); await interaction.editReply({ embeds: v.embeds, components: v.components }); } catch {}
+      });
+      return;
+    }
+
 if (subcommand === "shop") {
+
       const [shop, balanceInfo, allMats, initialOwnedMats] = await Promise.all([
         getFeaturedShop(),
         getPlayerBalance(interaction.user.id, interaction.user.username),

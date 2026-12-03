@@ -65,6 +65,11 @@ export const tcgCommand = new SlashCommandBuilder()
   )
   .addSubcommand((subcommand) =>
     subcommand
+      .setName("quicksell")
+      .setDescription("Quicksell cards for credits (1★=1, 2★=2, 3★=2, 4★=3, 5★=5)"),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
       .setName("showcase")
       .setDescription("Display 3 of your favorite cards on a showcase mat")
       .addUserOption((option) =>

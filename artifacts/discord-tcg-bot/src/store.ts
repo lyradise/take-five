@@ -3058,3 +3058,62 @@ export async function adminGiveCardToPlayer(input: {
     };
   });
 }
+
+export function getQuicksellValue(stars: number): number {
+  if (stars === 1) return 1;
+  if (stars === 2 || stars === 3) return 2;
+  if (stars === 4) return 3;
+  if (stars === 5) return 5;
+  return 0;
+}
+
+export async function quicksellSingleStack(
+  discordUserId: string,
+  username: string,
+  cardId: string,
+  stars: number,
+  quantityToSell: number = 1,
+) {
+  const unitValue = getQuicksellValue(stars);
+  if (unitValue <= 0) throw new Error("Invalid star tier.");
+  const cleanCount = Math.max(1, Math.floor(quantityToSell));
+  return db.transaction(async (tx) => {
+    await tx.insert(tcgPlayers).values({ discordUserId, username, credits: DEFAULT_CREDITS, updatedAt: new Date() }).onConflictDoUpdate({ target: tcgPlayers.discordUserId, set: { username } });
+    const [player] = await tx.select().from(tcgPlayers).where(eq(tcgPlayers.discordUserId, discordUserId)).for("update");
+    const [cardInfo] = await tx.select().from(tcgCards).where(eq(tcgCards.id, cardId));
+    const mapped = cardInfo ? toMusicCard(cardInfo) : null;
+    if (!mapped || mapped.special || mapped.imageFile?.startsWith("album-mastery-")) throw new Error("Special Album Cards cannot be quicksold.");
+    const [stack] = await tx.select().from(tcgPlayerCards).where(and(eq(tcgPlayerCards.discordUserId, discordUserId), eq(tcgPlayerCards.cardId, cardId), eq(tcgPlayerCards.stars, stars), eq(tcgPlayerCards.special, false))).for("update");
+    if (!stack || stack.quantity < cleanCount) throw new Error("Not enough copies to quicksell.");
+    const rem = stack.quantity - cleanCount;
+    if (rem === 0) await tx.delete(tcgPlayerCards).where(and(eq(tcgPlayerCards.discordUserId, discordUserId), eq(tcgPlayerCards.cardId, cardId), eq(tcgPlayerCards.stars, stars), eq(tcgPlayerCards.special, false)));
+    else await tx.update(tcgPlayerCards).set({ quantity: rem }).where(and(eq(tcgPlayerCards.discordUserId, discordUserId), eq(tcgPlayerCards.cardId, cardId), eq(tcgPlayerCards.stars, stars), eq(tcgPlayerCards.special, false)));
+    const creditsEarned = cleanCount * unitValue;
+    const newBalance = (player?.credits ?? DEFAULT_CREDITS) + creditsEarned;
+    await tx.update(tcgPlayers).set({ credits: newBalance }).where(eq(tcgPlayers.discordUserId, discordUserId));
+    return { card: { ...mapped, stars }, stars, soldCount: cleanCount, creditsEarned, newBalance };
+  });
+}
+
+export async function quicksellBulk(discordUserId: string, username: string, mode: "duplicates" | "1star" | "2star" | "3star") {
+  return db.transaction(async (tx) => {
+    await tx.insert(tcgPlayers).values({ discordUserId, username, credits: DEFAULT_CREDITS, updatedAt: new Date() }).onConflictDoUpdate({ target: tcgPlayers.discordUserId, set: { username } });
+    const [player] = await tx.select().from(tcgPlayers).where(eq(tcgPlayers.discordUserId, discordUserId)).for("update");
+    const rows = await tx.select({ cardId: tcgPlayerCards.cardId, stars: tcgPlayerCards.stars, quantity: tcgPlayerCards.quantity, imageFile: tcgCards.imageFile }).from(tcgPlayerCards).innerJoin(tcgCards, eq(tcgPlayerCards.cardId, tcgCards.id)).where(and(eq(tcgPlayerCards.discordUserId, discordUserId), eq(tcgPlayerCards.special, false))).for("update");
+    let soldCount = 0, creditsEarned = 0;
+    for (const r of rows) {
+      if (r.imageFile?.startsWith("album-mastery-")) continue;
+      const toSell = mode === "duplicates" ? Math.max(0, r.quantity - 1) : (mode === "1star" && r.stars === 1) || (mode === "2star" && r.stars === 2) || (mode === "3star" && r.stars === 3) ? r.quantity : 0;
+      if (toSell <= 0) continue;
+      soldCount += toSell;
+      creditsEarned += toSell * getQuicksellValue(r.stars);
+      const rem = r.quantity - toSell;
+      if (rem === 0) await tx.delete(tcgPlayerCards).where(and(eq(tcgPlayerCards.discordUserId, discordUserId), eq(tcgPlayerCards.cardId, r.cardId), eq(tcgPlayerCards.stars, r.stars), eq(tcgPlayerCards.special, false)));
+      else await tx.update(tcgPlayerCards).set({ quantity: rem }).where(and(eq(tcgPlayerCards.discordUserId, discordUserId), eq(tcgPlayerCards.cardId, r.cardId), eq(tcgPlayerCards.stars, r.stars), eq(tcgPlayerCards.special, false)));
+    }
+    if (soldCount === 0) throw new Error("No eligible cards to quicksell.");
+    const newBalance = (player?.credits ?? DEFAULT_CREDITS) + creditsEarned;
+    await tx.update(tcgPlayers).set({ credits: newBalance }).where(eq(tcgPlayers.discordUserId, discordUserId));
+    return { soldCount, creditsEarned, newBalance };
+  });
+}
