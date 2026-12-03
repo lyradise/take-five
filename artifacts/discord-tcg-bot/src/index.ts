@@ -4995,7 +4995,7 @@ async function start() {
   if (!interaction.isChatInputCommand()) return;
       await handleInteraction(interaction as ChatInputCommandInteraction);
       });
-      client.once(Events.ClientReady, (readyClient) => {
+      client.once(Events.ClientReady, async (readyClient) => {
   try {
     if (client.application) {
       await client.application.commands.create(tcgCommand.toJSON());
