@@ -565,18 +565,18 @@ async function buildCardPayload(cards: DisplayCard[], filePrefix: string) {
   return { embeds, files };
 }
 
-async function buildPackSpreadPayload(cards: MusicCard[]) {
+async function buildPackSpreadPayload(cards: MusicCard[], revealedCount = cards.length) {
   const cardWidth = 300;
   const cardHeight = 420;
   const gap = 16;
   const totalWidth = cards.length * cardWidth + (cards.length - 1) * gap;
+  const backSvg = Buffer.from(`<svg width="${cardWidth}" height="${cardHeight}" xmlns="http://w3.org"><rect x="4" y="4" width="${cardWidth-8}" height="${cardHeight-8}" rx="20" fill="#181b26" stroke="#6c75a8" stroke-width="6"/><rect x="18" y="18" width="${cardWidth-36}" height="${cardHeight-36}" rx="12" fill="none" stroke="#6c75a8" stroke-opacity="0.35" stroke-width="2"/><text x="50%" y="52%" text-anchor="middle" fill="#8f98cc" font-family="sans-serif" font-size="64" font-weight="bold">?</text></svg>`);
 
   const resizedBuffers = await Promise.all(
-    cards.map((card) =>
-      sharp(cardImagePath(card.imageFile))
-        .resize(cardWidth, cardHeight, { fit: "cover" })
-        .png()
-        .toBuffer(),
+    cards.map((card, idx) =>
+      idx < revealedCount
+        ? sharp(cardImagePath(card.imageFile)).resize(cardWidth, cardHeight, { fit: "cover" }).png().toBuffer()
+        : sharp(backSvg).png().toBuffer(),
     ),
   );
 
@@ -601,19 +601,10 @@ async function buildPackSpreadPayload(cards: MusicCard[]) {
   const attachmentName = "pack-spread-" + Date.now() + ".png";
   const file = new AttachmentBuilder(stitchedBuffer, { name: attachmentName });
 
-  const lines = cards.map(
-    (card, idx) =>
-      "**" +
-      (idx + 1) +
-      ".** " +
-      formatStars(card.stars) +
-      " **" +
-      card.song +
-      "** — " +
-      card.artist +
-      " (*" +
-      card.album +
-      "*)",
+  const lines = cards.map((card, idx) =>
+    idx < revealedCount
+      ? "**" + (idx + 1) + ".** " + formatStars(card.stars) + " **" + card.song + "** — " + card.artist + " (*" + card.album + "*)"
+      : "**" + (idx + 1) + ".** *Unrevealed Card*",
   );
 
   const embed = new EmbedBuilder()
@@ -3473,24 +3464,28 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       interaction.user.username,
       );
       const unlockedMastery = await checkAndGrantAlbumMastery(interaction.user.id);
-      const { embeds, files } = await buildPackSpreadPayload(pack.cards);
-      const refillNote = pack.nextRefillAt
-      ? " · Next refill " + formatRefillTimer(pack.nextRefillAt)
-      : "";
-      await interaction.editReply({
-      content:
-      "Pack opened · " +
-      pack.cost +
-      " " +
-      pack.currencyName +
-      " spent · " +
-      pack.credits +
-      " " +
-      pack.currencyName +
-      " remaining" +
-      refillNote,
-      embeds,
-      files,
+      const stages = await Promise.all(pack.cards.map((_, i) => buildPackSpreadPayload(pack.cards, i + 1)));
+      let revealed = 1;
+      const baseText = "Pack opened · " + pack.cost + " " + pack.currencyName + " spent · " + pack.credits + " " + pack.currencyName + " remaining" + (pack.nextRefillAt ? " · Next refill " + formatRefillTimer(pack.nextRefillAt) : "");
+      const getRow = (step) => step >= pack.cards.length ? [] : [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("reveal-next").setLabel(`Reveal Next Card (${step + 1}/${pack.cards.length})`).setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId("reveal-all").setLabel("Reveal All").setStyle(ButtonStyle.Secondary)
+      )];
+      const msg = await interaction.editReply({ content: baseText, embeds: stages[0].embeds, files: stages[0].files, components: getRow(1) });
+      const collector = msg.createMessageComponentCollector({ componentType: ComponentType.Button, time: 120_000 });
+      collector.on("collect", async (btn) => {
+        if (btn.user.id !== interaction.user.id) return btn.reply({ content: "❌ Only the person who opened this pack can reveal its cards.", ephemeral: true });
+        revealed = btn.customId === "reveal-all" ? pack.cards.length : Math.min(pack.cards.length, revealed + 1);
+        const stage = stages[revealed - 1];
+        await btn.update({ content: baseText, embeds: stage.embeds, files: stage.files, attachments: [], components: getRow(revealed) });
+        if (revealed >= pack.cards.length) collector.stop("revealed");
+      });
+      collector.on("end", async (_, reason) => {
+        if (reason !== "revealed") {
+          const finalStage = stages[stages.length - 1];
+          await msg.edit({ content: baseText, embeds: finalStage.embeds, files: finalStage.files, attachments: [], components: [] }).catch(() => {});
+        }
+        await announceMasteryUnlocks(interaction.channel, interaction.user.id, unlockedMastery);
       });
       return;
       }
