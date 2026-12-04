@@ -3474,42 +3474,24 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       );
       const unlockedMastery = await checkAndGrantAlbumMastery(interaction.user.id);
       const { embeds, files } = await buildPackSpreadPayload(pack.cards);
-      await announceMasteryUnlocks(interaction.channel, interaction.user.id, unlockedMastery);
-      const makeRow = (credits, cost, disabled = false) => new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId("open-another-pack")
-          .setLabel(`Open Another Pack (${cost} ${pack.currencyName})`)
-          .setStyle(ButtonStyle.Primary)
-          .setDisabled(disabled || credits < cost)
-      );
-      const formatMsg = (pk) => "Pack opened · " + pk.cost + " " + pk.currencyName + " spent · " + pk.credits + " " + pk.currencyName + " remaining" + (pk.nextRefillAt ? " · Next refill " + formatRefillTimer(pk.nextRefillAt) : "");
-      const msg = await interaction.editReply({ content: formatMsg(pack), embeds, files, components: [makeRow(pack.credits, pack.cost)] });
-      let isOpening = false;
-      const collector = msg.createMessageComponentCollector({ componentType: ComponentType.Button, time: 120_000 });
-      collector.on("collect", async (btn) => {
-        if (btn.user.id !== interaction.user.id) return btn.reply({ content: "❌ Only the person who opened this pack can use this button.", ephemeral: true });
-        if (isOpening) return btn.deferUpdate().catch(() => {});
-        const clickNow = Date.now();
-        const prevAt = openPackCooldowns.get(btn.user.id) ?? 0;
-        const exempt = await isUserCooldownExempt(btn.user.id);
-        const waitMs = exempt ? 0 : OPEN_PACK_COOLDOWN_MS - (clickNow - prevAt);
-        if (waitMs > 0) return btn.reply({ content: "⏳ You can open another pack <t:" + Math.ceil((prevAt + OPEN_PACK_COOLDOWN_MS) / 1000) + ":R>.", ephemeral: true });
-        isOpening = true;
-        try {
-          await btn.deferUpdate();
-          openPackCooldowns.set(btn.user.id, clickNow);
-          const nextPack = await openPack(btn.user.id, btn.user.username);
-          const nextMastery = await checkAndGrantAlbumMastery(btn.user.id);
-          await announceMasteryUnlocks(interaction.channel, btn.user.id, nextMastery);
-          const nextSpread = await buildPackSpreadPayload(nextPack.cards);
-          await btn.editReply({ content: formatMsg(nextPack), embeds: nextSpread.embeds, files: nextSpread.files, attachments: [], components: [makeRow(nextPack.credits, nextPack.cost)] });
-        } catch (err) {
-          await btn.followUp({ content: "❌ " + (err?.message || "Could not open another pack."), ephemeral: true }).catch(() => {});
-        } finally {
-          isOpening = false;
-        }
+      const refillNote = pack.nextRefillAt
+      ? " · Next refill " + formatRefillTimer(pack.nextRefillAt)
+      : "";
+      await interaction.editReply({
+      content:
+      "Pack opened · " +
+      pack.cost +
+      " " +
+      pack.currencyName +
+      " spent · " +
+      pack.credits +
+      " " +
+      pack.currencyName +
+      " remaining" +
+      refillNote,
+      embeds,
+      files,
       });
-      collector.on("end", () => { msg.edit({ components: [makeRow(0, pack.cost, true)] }).catch(() => {}); });
       return;
       }
       if (subcommand === "balance") {
