@@ -1293,7 +1293,7 @@ function buildMergeMenuView(
       .setLabel("Merge Another Card")
       .setStyle(ButtonStyle.Success);
       components.push(
-      new ActionRowBuilder().addComponents(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
       againButton,
       ),
       );
@@ -3470,7 +3470,8 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
         new ButtonBuilder().setCustomId("reveal-next").setLabel(`Reveal Next Card (${step + 1}/${pack.cards.length})`).setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId("reveal-all").setLabel("Reveal All").setStyle(ButtonStyle.Secondary)
       )];
-      const msg = await interaction.editReply({ content: baseText, embeds: initialSpread.embeds, files: initialSpread.files, components: getRow(1) });
+      await interaction.editReply({ content: baseText, embeds: initialSpread.embeds, files: initialSpread.files, components: getRow(1) });
+      const msg = await interaction.fetchReply();
       let isFlipping = false;
       const collector = msg.createMessageComponentCollector({ componentType: ComponentType.Button, time: 120_000 });
       collector.on("collect", async (btn) => {
