@@ -598,7 +598,7 @@ async function buildPackSpreadPayload(cards: MusicCard[], revealedCount = cards.
     .png()
     .toBuffer();
 
-  const attachmentName = "pack-spread-" + Date.now() + ".png";
+  const attachmentName = "pack-spread-" + revealedCount + "-" + Date.now() + ".png";
   const file = new AttachmentBuilder(stitchedBuffer, { name: attachmentName });
 
   const lines = cards.map((card, idx) =>
@@ -3464,26 +3464,34 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       interaction.user.username,
       );
       const unlockedMastery = await checkAndGrantAlbumMastery(interaction.user.id);
-      const stages = await Promise.all(pack.cards.map((_, i) => buildPackSpreadPayload(pack.cards, i + 1)));
+      const initialSpread = await buildPackSpreadPayload(pack.cards, 1);
       let revealed = 1;
       const baseText = "Pack opened · " + pack.cost + " " + pack.currencyName + " spent · " + pack.credits + " " + pack.currencyName + " remaining" + (pack.nextRefillAt ? " · Next refill " + formatRefillTimer(pack.nextRefillAt) : "");
       const getRow = (step) => step >= pack.cards.length ? [] : [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId("reveal-next").setLabel(`Reveal Next Card (${step + 1}/${pack.cards.length})`).setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId("reveal-all").setLabel("Reveal All").setStyle(ButtonStyle.Secondary)
       )];
-      const msg = await interaction.editReply({ content: baseText, embeds: stages[0].embeds, files: stages[0].files, components: getRow(1) });
+      const msg = await interaction.editReply({ content: baseText, embeds: initialSpread.embeds, files: initialSpread.files, components: getRow(1) });
+      let isFlipping = false;
       const collector = msg.createMessageComponentCollector({ componentType: ComponentType.Button, time: 120_000 });
       collector.on("collect", async (btn) => {
         if (btn.user.id !== interaction.user.id) return btn.reply({ content: "❌ Only the person who opened this pack can reveal its cards.", ephemeral: true });
-        revealed = btn.customId === "reveal-all" ? pack.cards.length : Math.min(pack.cards.length, revealed + 1);
-        const stage = stages[revealed - 1];
-        await btn.update({ content: baseText, embeds: stage.embeds, files: stage.files, attachments: [], components: getRow(revealed) });
-        if (revealed >= pack.cards.length) collector.stop("revealed");
+        if (isFlipping) return btn.deferUpdate().catch(() => {});
+        isFlipping = true;
+        try {
+          await btn.deferUpdate();
+          revealed = btn.customId === "reveal-all" ? pack.cards.length : Math.min(pack.cards.length, revealed + 1);
+          const nextSpread = await buildPackSpreadPayload(pack.cards, revealed);
+          await btn.editReply({ content: baseText, embeds: nextSpread.embeds, files: nextSpread.files, attachments: [], components: getRow(revealed) });
+          if (revealed >= pack.cards.length) collector.stop("revealed");
+        } finally {
+          isFlipping = false;
+        }
       });
       collector.on("end", async (_, reason) => {
         if (reason !== "revealed") {
-          const finalStage = stages[stages.length - 1];
-          await msg.edit({ content: baseText, embeds: finalStage.embeds, files: finalStage.files, attachments: [], components: [] }).catch(() => {});
+          const finalSpread = await buildPackSpreadPayload(pack.cards, pack.cards.length);
+          await msg.edit({ content: baseText, embeds: finalSpread.embeds, files: finalSpread.files, attachments: [], components: [] }).catch(() => {});
         }
         await announceMasteryUnlocks(interaction.channel, interaction.user.id, unlockedMastery);
       });
