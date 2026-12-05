@@ -551,7 +551,7 @@ async function buildCardPayload(cards: DisplayCard[], filePrefix: string) {
           "\n**Album:** " +
           card.album +
           "\n" +
-          formatStars(card.stars),
+          (card.id.startsWith("exclusive-") ? "<:exclusive:1578610579042471936>" : formatStars(card.stars)),
       )
       .setImage("attachment://" + attachmentName);
 
@@ -679,7 +679,7 @@ function buildCollectionPageView(
   const lines = pageSongs.map((song, idx) => {
     const number = start + idx + 1;
     const tierSummary = song.tiers
-      .map((t) => formatCompactStars(t.stars) + " `x" + t.quantity + "`")
+      .map((t) => (song.id.startsWith("exclusive-") ? "<:exclusive:1578610579042471936>" : formatCompactStars(t.stars)) + " `x" + t.quantity + "`")
       .join(" · ");
 
     if (song.id.startsWith("exclusive-")) {
@@ -4037,7 +4037,7 @@ if (subcommand === "trade") {
           const title = s.card.special
             ? s.card.song + " — " + s.card.artist
             : s.card.id.startsWith("exclusive-")
-              ? formatStars(s.card.stars) + " " + s.card.song + " — " + s.card.artist
+              ? "<:exclusive:1578610579042471936> " + s.card.song + " — " + s.card.artist
               : formatStars(s.card.stars) + " " + s.card.song + " — " + s.card.artist + " (" + s.card.album + ")";
           return "Slot " + s.slot + ": " + title;
         });

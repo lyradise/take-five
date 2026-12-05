@@ -931,7 +931,7 @@ export async function openPack(discordUserId: string, username: string) {
           const claimSerial = serialMatch ? Number(serialMatch[1]) : 1;
           await transaction.execute(sql`UPDATE tcg_exclusives SET minted_count = minted_count + 1 WHERE card_id = ${exRow.card_id}`);
           await transaction.execute(sql`INSERT INTO tcg_exclusive_claims (card_id, discord_user_id, serial_number) VALUES (${exRow.group_id}, ${discordUserId}, ${claimSerial})`);
-          pack[pack.length - 1] = { id: exRow.card_id, name: exRow.name, artist: exRow.artist, album: exRow.album, song: exRow.song, description: exRow.description, stars: 0, imageFile: exRow.image_file, special: false };
+          pack[pack.length - 1] = { id: exRow.card_id, name: exRow.name, artist: exRow.artist, album: exRow.album, song: exRow.song, description: exRow.description, stars: 1, imageFile: exRow.image_file, special: false };
         }
       }
       for (const card of pack) {
@@ -3153,7 +3153,7 @@ export async function registerExclusiveCard(
         album: meta.album,
         song: meta.song,
         description: meta.description,
-        stars: 0,
+        stars: 1,
         imageFile: meta.imageFile,
         isActive: true,
       })
@@ -3165,7 +3165,7 @@ export async function registerExclusiveCard(
           album: meta.album,
           song: meta.song,
           description: meta.description,
-          stars: 0,
+          stars: 1,
           imageFile: meta.imageFile,
           isActive: true,
         },
