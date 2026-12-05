@@ -4036,18 +4036,19 @@ if (subcommand === "trade") {
             .setColor(0xd4af37)
             .setTitle("<:exclusive:1578610579042471936> Global Exclusives (0.3% Pack Drop)")
             .setDescription(lines.join("\n\n"));
-          if (featured?.imageFile) {
-            const localPath = cardImagePath(featured.imageFile);
+          if (featured) {
+            const targetFile = featured.imageFile || (featured.cardId + ".png");
+            const localPath = cardImagePath(targetFile);
             let imgSource: string | Buffer | null = existsSync(localPath) ? localPath : null;
             if (!imgSource) {
-              const dbBuf = await getPersistedAssetBuffer(featured.imageFile);
+              const dbBuf = await getPersistedAssetBuffer(targetFile);
               if (dbBuf) {
                 await writeFile(localPath, dbBuf).catch(() => {});
                 imgSource = dbBuf;
               }
             }
             if (imgSource) {
-              const attName = "exclusive-preview-" + selectedIdx + ".png";
+              const attName = "exclusive-preview-" + selectedIdx + "-" + Date.now() + ".png";
               files.push(new AttachmentBuilder(imgSource, { name: attName }));
               embed.setImage("attachment://" + attName);
             }
@@ -4060,7 +4061,7 @@ if (subcommand === "trade") {
                   .setDisabled(disabled)
                   .addOptions(list.map((ex, i) => ({
                     label: ex.song + " — " + ex.artist,
-                    description: "Print: 1/" + ex.maxCopies,
+                    description: Math.max(0, ex.maxCopies - ex.mintedCount) + "/" + ex.maxCopies + " remaining",
                     value: String(i),
                     default: i === selectedIdx,
                   })))

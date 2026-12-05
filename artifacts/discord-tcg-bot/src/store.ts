@@ -3220,5 +3220,9 @@ export async function getGlobalExclusivesStatus(discordUserId: string) {
 export async function getPersistedAssetBuffer(fileName: string): Promise<Buffer | null> {
   const res = await db.execute(sql`SELECT data_base64 FROM tcg_persisted_assets WHERE file_name = ${fileName} LIMIT 1`);
   const row = ((res as any).rows ?? res ?? [])[0];
-  return row?.data_base64 ? Buffer.from(String(row.data_base64), "base64") : null;
+  if (row?.data_base64) return Buffer.from(String(row.data_base64), "base64");
+  const basePrefix = fileName.replace(/\.png$/i, "") + "%";
+  const res2 = await db.execute(sql`SELECT data_base64 FROM tcg_persisted_assets WHERE file_name LIKE ${basePrefix} ORDER BY file_name ASC LIMIT 1`);
+  const row2 = ((res2 as any).rows ?? res2 ?? [])[0];
+  return row2?.data_base64 ? Buffer.from(String(row2.data_base64), "base64") : null;
 }
