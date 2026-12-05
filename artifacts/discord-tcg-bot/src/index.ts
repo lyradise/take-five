@@ -2997,7 +2997,26 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
         try {
           const res = await fetch(attachment.url);
           if (!res.ok) throw new Error("Failed to download image.");
-          const buf = Buffer.from(await res.arrayBuffer());
+          const rawBuf = Buffer.from(await res.arrayBuffer());
+          const baseImg = sharp(rawBuf).ensureAlpha();
+          const meta = await baseImg.metadata();
+          const imgW = meta.width || 600;
+          const imgH = meta.height || 840;
+          const fontFile = fileURLToPath(new URL("../assets/fonts/Montserrat-BoldItalic.ttf", import.meta.url));
+          const rawTxt = await sharp({ text: { text: `<span foreground="#f6d365">1/${cap}</span>`, font: "Montserrat", fontfile: fontFile, rgba: true, dpi: 144 } }).png().toBuffer();
+          const txtH = Math.max(20, Math.round(imgH * 0.036));
+          const txtBuf = await sharp(rawTxt).resize({ height: txtH }).png().toBuffer();
+          const txtMeta = await sharp(txtBuf).metadata();
+          const padX = Math.round(txtH * 0.65);
+          const padY = Math.round(txtH * 0.35);
+          const pillW = (txtMeta.width || 40) + padX * 2;
+          const pillH = txtH + padY * 2;
+          const margin = Math.max(14, Math.round(imgW * 0.04));
+          const pillSvg = Buffer.from(`<svg width="${pillW}" height="${pillH}"><rect x="1" y="1" width="${pillW - 2}" height="${pillH - 2}" rx="${Math.round(pillH / 2)}" fill="#12141d" fill-opacity="0.88" stroke="#d4af37" stroke-width="2"/></svg>`);
+          const buf = await baseImg.composite([
+            { input: pillSvg, left: Math.max(0, imgW - pillW - margin), top: margin },
+            { input: txtBuf, left: Math.max(0, imgW - pillW - margin + padX), top: margin + padY },
+          ]).png().toBuffer();
           const ext = attachment.name?.split(".").pop()?.toLowerCase() || "png";
           const slug = ("exclusive-" + artist + "-" + song).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
           const fileName = slug + "." + ext;
