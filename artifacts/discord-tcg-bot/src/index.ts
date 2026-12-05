@@ -3023,22 +3023,47 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
           if (maxX <= minX || maxY <= minY) { minX = 0; minY = 0; maxX = imgW - 1; maxY = imgH - 1; }
           const cardW = maxX - minX + 1;
           const cardH = maxY - minY + 1;
-          const stampW = Math.max(96, Math.round(cardW * 0.34));
-          const stampH = Math.max(54, Math.round(stampW * 0.56));
-          const cx = Math.round(stampH * 0.52);
+          const stampW = Math.max(104, Math.round(cardW * 0.36));
+          const stampH = Math.max(58, Math.round(stampW * 0.56));
+          const cx = Math.round(stampH * 0.50);
           const cy = Math.round(stampH * 0.50);
-          const rOuter = Math.round(stampH * 0.42);
+          const rOuter = Math.round(stampH * 0.43);
           const rInner = Math.round(stampH * 0.34);
-          const waveStartX = cx + Math.round(rOuter * 0.65);
+          const px = Buffer.alloc(stampW * stampH * 4, 0);
+          const setPx = (x: number, y: number, a: number) => {
+            const ix = Math.round(x), iy = Math.round(y);
+            if (ix < 0 || ix >= stampW || iy < 0 || iy >= stampH) return;
+            const off = (iy * stampW + ix) * 4;
+            if (a > px[off + 3]) { px[off] = 255; px[off + 1] = 248; px[off + 2] = 231; px[off + 3] = a; }
+          };
+          for (let y = 0; y < stampH; y++) {
+            for (let x = 0; x < stampW; x++) {
+              const dist = Math.hypot(x - cx, y - cy);
+              const angle = Math.atan2(y - cy, x - cx);
+              const distress = Math.sin(angle * 13 + dist * 0.7) * Math.cos(angle * 7 - dist * 0.4);
+              if (dist < rOuter - 1) {
+                const off = (y * stampW + x) * 4;
+                px[off] = 20; px[off + 1] = 22; px[off + 2] = 31; px[off + 3] = 115;
+              }
+              if (Math.abs(dist - rOuter) <= 1.35 && distress > -0.55) setPx(x, y, 225);
+              if (Math.abs(dist - rInner) <= 0.95 && distress > -0.45) setPx(x, y, 195);
+            }
+          }
+          const waveStartX = cx + Math.round(rOuter * 0.72);
           const waveEndX = stampW - 4;
-          const midX = Math.round((waveStartX + waveEndX) / 2);
-          const q1X = Math.round((waveStartX + midX) / 2);
-          const q3X = Math.round((midX + waveEndX) / 2);
-          const amp = Math.max(2, Math.round(stampH * 0.045));
-          const waves = [-2, -1, 0, 1, 2].map((step) => {
-            const wy = cy + step * Math.max(4, Math.round(rOuter * 0.28));
-            return `<path d="M ${waveStartX} ${wy} Q ${q1X} ${wy - amp}, ${midX} ${wy} T ${waveEndX} ${wy}" fill="none" stroke="#fff8e7" stroke-width="2" stroke-linecap="round" stroke-opacity="0.82"/>`;
-          }).join("");
+          const amp = Math.max(2, Math.round(stampH * 0.048));
+          const freq = (Math.PI * 2.5) / Math.max(20, waveEndX - waveStartX);
+          for (const step of [-2, -1, 0, 1, 2]) {
+            const baseY = cy + step * Math.max(4, Math.round(rOuter * 0.28));
+            for (let x = waveStartX; x <= waveEndX; x += 0.5) {
+              const wy = baseY + Math.sin((x - waveStartX) * freq) * amp;
+              if (Math.sin(x * 0.45 + step * 1.9) > -0.68) {
+                setPx(x, wy, 210);
+                setPx(x, wy + 0.8, 150);
+              }
+            }
+          }
+          const baseStampBuf = await sharp(px, { raw: { width: stampW, height: stampH, channels: 4 } }).png().toBuffer();
 
           for (let serial = 1; serial <= cap; serial++) {
             const rawTxt = await sharp({
@@ -3056,13 +3081,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
             const txtW = txtMeta.width || 24;
             const txtH = txtMeta.height || targetTxtH;
 
-            const stampSvg = Buffer.from(`<svg width="${stampW}" height="${stampH}" xmlns="http://w3.org">
-              <circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="#14161f" fill-opacity="0.48" stroke="#fff8e7" stroke-width="2.4" stroke-opacity="0.88" stroke-dasharray="14 2 6 2 18 3"/>
-              <circle cx="${cx}" cy="${cy}" r="${rInner}" fill="none" stroke="#fff8e7" stroke-width="1.3" stroke-opacity="0.78" stroke-dasharray="10 3 8 2"/>
-              ${waves}
-            </svg>`);
-
-            const flatStamp = await sharp(stampSvg)
+            const flatStamp = await sharp(baseStampBuf)
               .composite([{ input: txtBuf, left: Math.max(0, cx - Math.round(txtW / 2)), top: Math.max(0, cy - Math.round(txtH / 2)) }])
               .png()
               .toBuffer();
