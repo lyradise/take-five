@@ -373,6 +373,8 @@ export async function initializeGameData(): Promise<void> {
       PRIMARY KEY (discord_user_id, slot)
     )
   `);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS tcg_exclusives (card_id TEXT PRIMARY KEY, max_copies INTEGER NOT NULL, minted_count INTEGER NOT NULL DEFAULT 0)`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS tcg_exclusive_claims (card_id TEXT NOT NULL, discord_user_id TEXT NOT NULL, serial_number INTEGER NOT NULL, PRIMARY KEY (card_id, discord_user_id))`);
   await restorePersistedAssets();
 
   // Clean up any leftover misparsed duplicate cards (e.g. album = "6", song = "Inch")
@@ -918,6 +920,16 @@ export async function openPack(discordUserId: string, username: string) {
       })
       .where(eq(tcgPlayers.discordUserId, discordUserId))
       .returning({ credits: tcgPlayers.credits });
+      if (Math.random() < 0.003 && pack.length > 0) {
+        const exRes = await transaction.execute(sql`SELECT e.card_id, e.max_copies, e.minted_count, c.name, c.artist, c.album, c.song, c.description, c.stars, c.image_file FROM tcg_exclusives e JOIN tcg_cards c ON c.id = e.card_id WHERE e.minted_count < e.max_copies AND c.is_active = true AND NOT EXISTS (SELECT 1 FROM tcg_exclusive_claims cl WHERE cl.card_id = e.card_id AND cl.discord_user_id = ${discordUserId}) ORDER BY RANDOM() LIMIT 1 FOR UPDATE OF e`);
+        const exRow = (exRes as any).rows?.[0];
+        if (exRow) {
+          const serial = Number(exRow.minted_count) + 1;
+          await transaction.execute(sql`UPDATE tcg_exclusives SET minted_count = ${serial} WHERE card_id = ${exRow.card_id}`);
+          await transaction.execute(sql`INSERT INTO tcg_exclusive_claims (card_id, discord_user_id, serial_number) VALUES (${exRow.card_id}, ${discordUserId}, ${serial})`);
+          pack[pack.length - 1] = { id: exRow.card_id, name: exRow.name, artist: exRow.artist, album: exRow.album, song: `${exRow.song} [EXCLUSIVE #${serial}/${exRow.max_copies}]`, description: exRow.description, stars: Number(exRow.stars) || 1, imageFile: exRow.image_file, special: false };
+        }
+      }
       for (const card of pack) {
       await transaction
       .insert(tcgPlayerCards)
@@ -3074,7 +3086,9 @@ export async function quicksellSingleStack(
   stars: number,
   quantityToSell: number = 1,
 ) {
-  const unitValue = getQuicksellValue(stars);
+  const exCheck = await db.execute(sql`SELECT max_copies FROM tcg_exclusives WHERE card_id = ${cardId}`);
+  const isExclusive = Boolean((exCheck as any).rows?.[0]);
+  const unitValue = isExclusive ? 50 : getQuicksellValue(stars);
   if (unitValue <= 0) throw new Error("Invalid star tier.");
   const cleanCount = Math.max(1, Math.floor(quantityToSell));
   return db.transaction(async (tx) => {
@@ -3102,7 +3116,7 @@ export async function quicksellBulk(discordUserId: string, username: string, mod
     const rows = await tx.select({ cardId: tcgPlayerCards.cardId, stars: tcgPlayerCards.stars, quantity: tcgPlayerCards.quantity, imageFile: tcgCards.imageFile }).from(tcgPlayerCards).innerJoin(tcgCards, eq(tcgPlayerCards.cardId, tcgCards.id)).where(and(eq(tcgPlayerCards.discordUserId, discordUserId), eq(tcgPlayerCards.special, false))).for("update");
     let soldCount = 0, creditsEarned = 0;
     for (const r of rows) {
-      if (r.imageFile?.startsWith("album-mastery-")) continue;
+      if (r.imageFile?.startsWith("album-mastery-") || r.cardId.startsWith("exclusive-")) continue;
       const toSell = mode === "duplicates" ? Math.max(0, r.quantity - 1) : (mode === "1star" && r.stars === 1) || (mode === "2star" && r.stars === 2) || (mode === "3star" && r.stars === 3) ? r.quantity : 0;
       if (toSell <= 0) continue;
       soldCount += toSell;
@@ -3117,3 +3131,5 @@ export async function quicksellBulk(discordUserId: string, username: string, mod
     return { soldCount, creditsEarned, newBalance };
   });
 }
+
+export async function registerExclusiveCard(cardId: string, maxCopies: number): Promise<void> { await db.execute(sql`INSERT INTO tcg_exclusives (card_id, max_copies, minted_count) VALUES (${cardId}, ${maxCopies}, 0) ON CONFLICT (card_id) DO UPDATE SET max_copies = ${maxCopies}`); }

@@ -1,4 +1,4 @@
-import { ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { registerExclusiveCard, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import { fileURLToPath } from "node:url";
 process.env.FONTCONFIG_FILE = fileURLToPath(new URL("../assets/fonts/fonts.conf", import.meta.url));
 import sharp from "sharp";
@@ -2979,6 +2979,32 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       ephemeral: true,
       });
       }
+      }
+            if (interaction.commandName === "addexclusive") {
+        if (!ADMIN_IDS.has(interaction.user.id)) return interaction.reply({ content: "❌ You do not have permission to use this developer command.", ephemeral: true });
+        const artist = interaction.options.getString("artist", true).trim();
+        const album = interaction.options.getString("album", true).trim();
+        const song = interaction.options.getString("song", true).trim();
+        const cap = interaction.options.getInteger("cap", true);
+        const attachment = interaction.options.getAttachment("image", true);
+        if (!attachment.contentType?.startsWith("image/")) return interaction.reply({ content: "❌ Please attach a valid image file.", ephemeral: true });
+        await interaction.deferReply({ ephemeral: true });
+        try {
+          const res = await fetch(attachment.url);
+          if (!res.ok) throw new Error("Failed to download image.");
+          const buf = Buffer.from(await res.arrayBuffer());
+          const ext = attachment.name?.split(".").pop()?.toLowerCase() || "png";
+          const slug = ("exclusive-" + artist + "-" + song).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          const fileName = slug + "." + ext;
+          await writeFile(cardImagePath(fileName), buf);
+          await persistAssetFile(fileName, "cards", buf);
+          await db.insert(tcgCards).values({ id: slug, name: song, artist, album, song, description: `Global Exclusive (1/${cap})`, stars: 1, imageFile: fileName, isActive: true }).onConflictDoUpdate({ target: tcgCards.id, set: { name: song, artist, album, song, description: `Global Exclusive (1/${cap})`, imageFile: fileName, isActive: true } });
+          await registerExclusiveCard(slug, cap);
+          invalidateActiveCardsCache();
+          return interaction.editReply(`✅ Added Global Exclusive **${song}** (*${artist}*) with a **1/${cap}** print cap (0.3% pack drop, 50-credit quicksell).`);
+        } catch (err: any) {
+          return interaction.editReply("❌ " + (err?.message || "Failed to add exclusive card."));
+        }
       }
       if (interaction.commandName === "addcard") {
       if (!ADMIN_IDS.has(interaction.user.id)) {
