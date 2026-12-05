@@ -604,7 +604,7 @@ async function buildPackSpreadPayload(cards: MusicCard[], revealedCount = cards.
 
   const lines = cards.map((card, idx) =>
     idx < revealedCount
-      ? "**" + (idx + 1) + ".** " + formatStars(card.stars) + " **" + card.song + "** — " + card.artist + " (*" + card.album + "*)"
+      ? "**" + (idx + 1) + ".** " + formatStars(card.stars) + " **" + card.song + "** — " + card.artist + (card.id.startsWith("exclusive-") ? "" : " (*" + card.album + "*)")
       : "**" + (idx + 1) + ".** *Unrevealed Card*",
   );
 
@@ -2988,8 +2988,8 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
             if (interaction.commandName === "addexclusive") {
         if (!ADMIN_IDS.has(interaction.user.id)) return interaction.reply({ content: "❌ You do not have permission to use this developer command.", ephemeral: true });
         const artist = interaction.options.getString("artist", true).trim();
-        const album = interaction.options.getString("album", true).trim();
-        const song = interaction.options.getString("song", true).trim();
+        const song = interaction.options.getString("name", true).trim();
+        const album = "Exclusive";
         const cap = interaction.options.getInteger("cap", true);
         const attachment = interaction.options.getAttachment("image", true);
         if (!attachment.contentType?.startsWith("image/")) return interaction.reply({ content: "❌ Please attach a valid image file.", ephemeral: true });
@@ -3962,7 +3962,7 @@ if (subcommand === "trade") {
           const left = Math.max(0, ex.maxCopies - ex.mintedCount);
           const stock = left === 0 ? "🔒 **All Pulled** (" + ex.maxCopies + "/" + ex.maxCopies + ")" : "✨ **" + left + "/" + ex.maxCopies + " remaining**";
           const claimTag = ex.userSerial ? " · ✅ You pulled **#" + ex.userSerial + "/" + ex.maxCopies + "**" : "";
-          return "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + " (*" + ex.album + "*)\n↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
+          return "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + "\n↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
         });
         const embed = new EmbedBuilder()
           .setColor(0xd4af37)
@@ -4035,14 +4035,9 @@ if (subcommand === "trade") {
           }
           const title = s.card.special
             ? s.card.song + " — " + s.card.artist
-            : formatStars(s.card.stars) +
-              " " +
-              s.card.song +
-              " — " +
-              s.card.artist +
-              " (" +
-              s.card.album +
-              ")";
+            : s.card.id.startsWith("exclusive-")
+              ? formatStars(s.card.stars) + " " + s.card.song + " — " + s.card.artist
+              : formatStars(s.card.stars) + " " + s.card.song + " — " + s.card.artist + " (" + s.card.album + ")";
           return "Slot " + s.slot + ": " + title;
         });
 
@@ -5082,8 +5077,7 @@ async function start() {
         description: "Admin Only: Add an Exclusive card (1/1 or 1/3, 0.3% pack drop)",
         options: [
           { name: "artist", type: 3, description: "Artist name", required: true },
-          { name: "album", type: 3, description: "Album name", required: true },
-          { name: "song", type: 3, description: "Song title", required: true },
+          { name: "name", type: 3, description: "Card name", required: true },
           { name: "cap", type: 4, description: "Global print limit (1/1 or 1/3)", required: true, choices: [{ name: "1/1 (1 copy total)", value: 1 }, { name: "1/3 (3 copies total)", value: 3 }] },
           { name: "image", type: 11, description: "Card artwork (.png/.jpg/.webp)", required: true },
         ],
