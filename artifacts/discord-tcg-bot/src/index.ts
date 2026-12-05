@@ -24,6 +24,7 @@ import {
   addCreditsAdmin,
   registerExclusiveCard,
   getGlobalExclusivesStatus,
+  getPersistedAssetBuffer,
   buyFeaturedShopCard,
   buyShowcaseMat,
   createShowcaseMat,
@@ -3960,13 +3961,13 @@ if (subcommand === "trade") {
           return;
         }
         let selectedIdx = 0;
-        const renderExclusives = (disabled = false) => {
+        const renderExclusives = async (disabled = false) => {
           const lines = list.map((ex, i) => {
             const left = Math.max(0, ex.maxCopies - ex.mintedCount);
             const stock = left === 0 ? "🔒 **All Pulled** (" + ex.maxCopies + "/" + ex.maxCopies + ")" : "✨ **" + left + "/" + ex.maxCopies + " remaining**";
             const claimTag = ex.userSerial ? " · ✅ You pulled **#" + ex.userSerial + "/" + ex.maxCopies + "**" : "";
             const pointer = i === selectedIdx ? "▶ " : "";
-            return pointer + "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + "\n↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
+            return pointer + "**" + ex.song + "** — " + ex.artist + "\n↳ " + stock + claimTag;
           });
           const featured = list[selectedIdx];
           const files: AttachmentBuilder[] = [];
@@ -3974,10 +3975,21 @@ if (subcommand === "trade") {
             .setColor(0xd4af37)
             .setTitle("<:exclusive:1578610579042471936> Global Exclusives (0.3% Pack Drop)")
             .setDescription(lines.join("\n\n"));
-          if (featured?.imageFile && existsSync(cardImagePath(featured.imageFile))) {
-            const attName = "exclusive-preview-" + selectedIdx + ".png";
-            files.push(new AttachmentBuilder(cardImagePath(featured.imageFile), { name: attName }));
-            embed.setImage("attachment://" + attName);
+          if (featured?.imageFile) {
+            const localPath = cardImagePath(featured.imageFile);
+            let imgSource: string | Buffer | null = existsSync(localPath) ? localPath : null;
+            if (!imgSource) {
+              const dbBuf = await getPersistedAssetBuffer(featured.imageFile);
+              if (dbBuf) {
+                await writeFile(localPath, dbBuf).catch(() => {});
+                imgSource = dbBuf;
+              }
+            }
+            if (imgSource) {
+              const attName = "exclusive-preview-" + selectedIdx + ".png";
+              files.push(new AttachmentBuilder(imgSource, { name: attName }));
+              embed.setImage("attachment://" + attName);
+            }
           }
           const components = list.length > 1
             ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
@@ -3995,7 +4007,7 @@ if (subcommand === "trade") {
             : [];
           return { embeds: [embed], files, attachments: [], components };
         };
-        await interaction.editReply(renderExclusives(false));
+        await interaction.editReply(await renderExclusives(false));
         if (list.length > 1) {
           const msg = await interaction.fetchReply();
           const collector = msg.createMessageComponentCollector({ time: 120_000 });
@@ -4003,9 +4015,9 @@ if (subcommand === "trade") {
             if (!sel.isStringSelectMenu()) return;
             if (sel.user.id !== interaction.user.id) return sel.reply({ content: "❌ Only the person who ran this command can switch previews.", ephemeral: true });
             selectedIdx = Number(sel.values[0]) || 0;
-            await sel.update(renderExclusives(false));
+            await sel.update(await renderExclusives(false));
           });
-          collector.on("end", () => { msg.edit(renderExclusives(true)).catch(() => {}); });
+          collector.on("end", async () => { msg.edit(await renderExclusives(true)).catch(() => {}); });
         }
         return;
       }

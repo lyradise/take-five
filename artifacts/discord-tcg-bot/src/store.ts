@@ -3216,3 +3216,9 @@ export async function getGlobalExclusivesStatus(discordUserId: string) {
   }
   return Array.from(grouped.values()).sort((a, b) => a.maxCopies - b.maxCopies || a.artist.localeCompare(b.artist));
 }
+
+export async function getPersistedAssetBuffer(fileName: string): Promise<Buffer | null> {
+  const res = await db.execute(sql`SELECT data_base64 FROM tcg_persisted_assets WHERE file_name = ${fileName} LIMIT 1`);
+  const row = ((res as any).rows ?? res ?? [])[0];
+  return row?.data_base64 ? Buffer.from(String(row.data_base64), "base64") : null;
+}
