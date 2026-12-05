@@ -715,7 +715,6 @@ export async function getSortedCatalog(): Promise<MusicCard[]> {
 }
 
 let activeCardsCache: { cards: MusicCard[]; expiresAt: number } | null = null;
-export function invalidateActiveCardsCache() { activeCardsCache = null; }
 
 const cardsAssetDir = path.resolve(process.cwd(), "assets/cards");
 export async function persistAssetFile(subdir: "cards" | "mats", fileName: string, buffer: Buffer): Promise<void> {
@@ -732,7 +731,6 @@ export async function persistAssetFile(subdir: "cards" | "mats", fileName: strin
     VALUES (${fileName}, ${subdir}, ${b64})
     ON CONFLICT (file_name) DO UPDATE SET subdir = EXCLUDED.subdir, data_base64 = EXCLUDED.data_base64
   `);
-  if (typeof invalidateActiveCardsCache === "function") invalidateActiveCardsCache();
 }
 
 export async function restorePersistedAssets(): Promise<void> {
@@ -3176,7 +3174,6 @@ export async function registerExclusiveCard(
       });
   }
   await db.execute(sql`INSERT INTO tcg_exclusives (card_id, group_id, max_copies, minted_count) VALUES (${cardId}, ${g}, ${maxCopies}, 0) ON CONFLICT (card_id) DO UPDATE SET max_copies = ${maxCopies}, group_id = ${g}`);
-  invalidateActiveCardsCache();
 }
 
 export async function getGlobalExclusivesStatus(discordUserId: string) {
