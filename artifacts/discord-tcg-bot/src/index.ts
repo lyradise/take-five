@@ -140,11 +140,13 @@ async function announceMasteryUnlocks(
 }
 
 function formatStars(stars: number): string {
+  if (stars <= 0) return "";
   const emoji = STAR_EMOJI_BY_TIER[stars] ?? "⭐";
   return emoji.repeat(stars);
 }
 
 function formatCompactStars(stars: number): string {
+  if (stars <= 0) return "Exclusive";
   const emoji = STAR_EMOJI_BY_TIER[stars] ?? "⭐";
   return emoji.repeat(stars);
 }
@@ -678,7 +680,7 @@ function buildCollectionPageView(
       .map((t) => formatCompactStars(t.stars) + " `x" + t.quantity + "`")
       .join(" · ");
 
-    if (song.song.includes("(Album Card)")) {
+    if (song.song.includes("(Album Card)") || song.id.startsWith("exclusive-")) {
       return "**" + song.song + "** — *" + song.artist + "*";
     }
     return (
@@ -1599,7 +1601,7 @@ getPlayerBalance(initiator.id, initiator.username),
 getPlayerBalance(target.id, target.username),
 ]);
 const initiatorCards = rawInitiatorCards.filter(
-(c) => !c.special && !c.imageFile?.startsWith("album-mastery-") && !c.id.startsWith("exclusive-"),
+(c) => !c.special && !c.imageFile?.startsWith("album-mastery-"),
 );
 const targetCards = rawTargetCards.filter(
 (c) => !c.special && !c.imageFile?.startsWith("album-mastery-") && !c.id.startsWith("exclusive-"),
@@ -2998,7 +3000,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
           const fileName = slug + "." + ext;
           await writeFile(cardImagePath(fileName), buf);
           await persistAssetFile(fileName, "cards", buf);
-          await db.insert(tcgCards).values({ id: slug, name: song, artist, album, song, description: `Global Exclusive (1/${cap})`, stars: 1, imageFile: fileName, isActive: true }).onConflictDoUpdate({ target: tcgCards.id, set: { name: song, artist, album, song, description: `Global Exclusive (1/${cap})`, imageFile: fileName, isActive: true } });
+          await db.insert(tcgCards).values({ id: slug, name: song, artist, album, song, description: `Global Exclusive (1/${cap})`, stars: 0, imageFile: fileName, isActive: true }).onConflictDoUpdate({ target: tcgCards.id, set: { name: song, artist, album, song, description: `Global Exclusive (1/${cap})`, imageFile: fileName, isActive: true } });
           await registerExclusiveCard(slug, cap);
           invalidateActiveCardsCache();
           return interaction.editReply(`✅ Added Global Exclusive **${song}** (*${artist}*) with a **1/${cap}** print cap (0.3% pack drop, 50-credit quicksell).`);

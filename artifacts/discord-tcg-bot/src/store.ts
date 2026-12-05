@@ -927,7 +927,7 @@ export async function openPack(discordUserId: string, username: string) {
           const serial = Number(exRow.minted_count) + 1;
           await transaction.execute(sql`UPDATE tcg_exclusives SET minted_count = ${serial} WHERE card_id = ${exRow.card_id}`);
           await transaction.execute(sql`INSERT INTO tcg_exclusive_claims (card_id, discord_user_id, serial_number) VALUES (${exRow.card_id}, ${discordUserId}, ${serial})`);
-          pack[pack.length - 1] = { id: exRow.card_id, name: exRow.name, artist: exRow.artist, album: exRow.album, song: `${exRow.song} [EXCLUSIVE #${serial}/${exRow.max_copies}]`, description: exRow.description, stars: Number(exRow.stars) || 1, imageFile: exRow.image_file, special: false };
+          pack[pack.length - 1] = { id: exRow.card_id, name: exRow.name, artist: exRow.artist, album: exRow.album, song: `${exRow.song} [EXCLUSIVE #${serial}/${exRow.max_copies}]`, description: exRow.description, stars: 0, imageFile: exRow.image_file, special: false };
         }
       }
       for (const card of pack) {
