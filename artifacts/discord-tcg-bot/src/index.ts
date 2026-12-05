@@ -140,13 +140,13 @@ async function announceMasteryUnlocks(
 }
 
 function formatStars(stars: number): string {
-  if (stars <= 0) return "";
+  if (stars <= 0) return "<:exclusive:1578610579042471936>";
   const emoji = STAR_EMOJI_BY_TIER[stars] ?? "⭐";
   return emoji.repeat(stars);
 }
 
 function formatCompactStars(stars: number): string {
-  if (stars <= 0) return "Exclusive";
+  if (stars <= 0) return "<:exclusive:1578610579042471936>";
   const emoji = STAR_EMOJI_BY_TIER[stars] ?? "⭐";
   return emoji.repeat(stars);
 }
@@ -680,7 +680,10 @@ function buildCollectionPageView(
       .map((t) => formatCompactStars(t.stars) + " `x" + t.quantity + "`")
       .join(" · ");
 
-    if (song.song.includes("(Album Card)") || song.id.startsWith("exclusive-")) {
+    if (song.id.startsWith("exclusive-")) {
+      return "<:exclusive:1578610579042471936> **" + song.song + "** — *" + song.artist + "*";
+    }
+    if (song.song.includes("(Album Card)")) {
       return "**" + song.song + "** — *" + song.artist + "*";
     }
     return (
