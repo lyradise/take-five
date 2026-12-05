@@ -3004,25 +3004,86 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
           const rawBuf = Buffer.from(await res.arrayBuffer());
           const fontFile = fileURLToPath(new URL("../assets/fonts/Montserrat-BoldItalic.ttf", import.meta.url));
           const baseSlug = ("exclusive-" + artist + "-" + song).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+          const probe = sharp(rawBuf).ensureAlpha();
+          const pMeta = await probe.metadata();
+          const imgW = pMeta.width || 600;
+          const imgH = pMeta.height || 840;
+          const { data: alphaData } = await probe.extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+          let minX = imgW, minY = imgH, maxX = 0, maxY = 0;
+          for (let y = 0; y < imgH; y++) {
+            for (let x = 0; x < imgW; x++) {
+              if (alphaData[y * imgW + x] > 40) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+          if (maxX <= minX || maxY <= minY) { minX = 0; minY = 0; maxX = imgW - 1; maxY = imgH - 1; }
+          const cardW = maxX - minX + 1;
+          const cardH = maxY - minY + 1;
+          const stampW = Math.max(96, Math.round(cardW * 0.34));
+          const stampH = Math.max(54, Math.round(stampW * 0.56));
+          const cx = Math.round(stampH * 0.52);
+          const cy = Math.round(stampH * 0.50);
+          const rOuter = Math.round(stampH * 0.42);
+          const rInner = Math.round(stampH * 0.34);
+          const waveStartX = cx + Math.round(rOuter * 0.65);
+          const waveEndX = stampW - 4;
+          const midX = Math.round((waveStartX + waveEndX) / 2);
+          const q1X = Math.round((waveStartX + midX) / 2);
+          const q3X = Math.round((midX + waveEndX) / 2);
+          const amp = Math.max(2, Math.round(stampH * 0.045));
+          const waves = [-2, -1, 0, 1, 2].map((step) => {
+            const wy = cy + step * Math.max(4, Math.round(rOuter * 0.28));
+            return `<path d="M ${waveStartX} ${wy} Q ${q1X} ${wy - amp}, ${midX} ${wy} T ${waveEndX} ${wy}" fill="none" stroke="#fff8e7" stroke-width="2" stroke-linecap="round" stroke-opacity="0.82"/>`;
+          }).join("");
+
           for (let serial = 1; serial <= cap; serial++) {
-            const baseImg = sharp(rawBuf).ensureAlpha();
-            const meta = await baseImg.metadata();
-            const imgW = meta.width || 600;
-            const imgH = meta.height || 840;
-            const rawTxt = await sharp({ text: { text: `<span foreground="#f6d365">${serial}/${cap}</span>`, font: "Montserrat", fontfile: fontFile, rgba: true, dpi: 144 } }).png().toBuffer();
-            const txtH = Math.max(20, Math.round(imgH * 0.036));
-            const txtBuf = await sharp(rawTxt).resize({ height: txtH }).png().toBuffer();
+            const rawTxt = await sharp({
+              text: {
+                text: `<span foreground="#fff8e7"><b>${serial}/${cap}</b></span>`,
+                font: "Montserrat",
+                fontfile: fontFile,
+                rgba: true,
+                dpi: 144,
+              },
+            }).png().toBuffer();
+            const targetTxtH = Math.max(13, Math.round(rInner * 0.68));
+            const txtBuf = await sharp(rawTxt).resize({ height: targetTxtH }).png().toBuffer();
             const txtMeta = await sharp(txtBuf).metadata();
-            const padX = Math.round(txtH * 0.65);
-            const padY = Math.round(txtH * 0.35);
-            const pillW = (txtMeta.width || 40) + padX * 2;
-            const pillH = txtH + padY * 2;
-            const margin = Math.max(14, Math.round(imgW * 0.04));
-            const pillSvg = Buffer.from(`<svg width="${pillW}" height="${pillH}"><rect x="1" y="1" width="${pillW - 2}" height="${pillH - 2}" rx="${Math.round(pillH / 2)}" fill="#12141d" fill-opacity="0.88" stroke="#d4af37" stroke-width="2"/></svg>`);
-            const stampedBuf = await baseImg.composite([
-              { input: pillSvg, left: Math.max(0, imgW - pillW - margin), top: margin },
-              { input: txtBuf, left: Math.max(0, imgW - pillW - margin + padX), top: margin + padY },
-            ]).png().toBuffer();
+            const txtW = txtMeta.width || 24;
+            const txtH = txtMeta.height || targetTxtH;
+
+            const stampSvg = Buffer.from(`<svg width="${stampW}" height="${stampH}" xmlns="http://w3.org">
+              <circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="#14161f" fill-opacity="0.48" stroke="#fff8e7" stroke-width="2.4" stroke-opacity="0.88" stroke-dasharray="14 2 6 2 18 3"/>
+              <circle cx="${cx}" cy="${cy}" r="${rInner}" fill="none" stroke="#fff8e7" stroke-width="1.3" stroke-opacity="0.78" stroke-dasharray="10 3 8 2"/>
+              ${waves}
+            </svg>`);
+
+            const flatStamp = await sharp(stampSvg)
+              .composite([{ input: txtBuf, left: Math.max(0, cx - Math.round(txtW / 2)), top: Math.max(0, cy - Math.round(txtH / 2)) }])
+              .png()
+              .toBuffer();
+            const tiltedStamp = await sharp(flatStamp)
+              .rotate(-11, { background: { r: 0, g: 0, b: 0, alpha: 0 } })
+              .png()
+              .toBuffer();
+            const tMeta = await sharp(tiltedStamp).metadata();
+            const tW = tMeta.width || stampW;
+            const tH = tMeta.height || stampH;
+
+            const insetX = Math.round(cardW * 0.045);
+            const insetY = Math.round(cardH * 0.032);
+            const left = Math.max(minX + 4, maxX - tW - insetX);
+            const top = Math.min(maxY - tH - 4, minY + insetY);
+
+            const stampedBuf = await sharp(rawBuf)
+              .ensureAlpha()
+              .composite([{ input: tiltedStamp, left, top }])
+              .png()
+              .toBuffer();
             const copyId = cap === 1 ? baseSlug : `${baseSlug}-${serial}`;
             const copyName = `${song} (${serial}/${cap})`;
             const fileName = `${copyId}.png`;
