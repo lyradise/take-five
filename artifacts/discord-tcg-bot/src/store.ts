@@ -859,7 +859,7 @@ export async function openPack(discordUserId: string, username: string) {
       hasFiveStar: prev.hasFiveStar || row.stars >= 5,
     });
   }
-  const pack = generatePack((await getActiveMusicCards()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-")), ownedStatus);
+  const pack = generatePack((await getActiveMusicCards()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-") && !c.id.startsWith("exclusive-")), ownedStatus);
   const now = new Date();
 
   const result = await db.transaction(async (transaction) => {
@@ -2036,7 +2036,7 @@ export async function getFeaturedShop(nowMs: number = Date.now()): Promise<{
 }> {
   const rotationIndex = Math.floor(nowMs / SHOP_ROTATION_MS);
   const nextRotationAt = new Date((rotationIndex + 1) * SHOP_ROTATION_MS);
-  const activeCards = (await getActiveMusicCards()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
+  const activeCards = (await getActiveMusicCards()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-") && !c.id.startsWith("exclusive-"));
   const shuffled = seededShuffle(activeCards, rotationIndex);
   const featured = shuffled.slice(0, 5).map((card) => ({
     ...card,

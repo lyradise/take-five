@@ -1599,10 +1599,10 @@ getPlayerBalance(initiator.id, initiator.username),
 getPlayerBalance(target.id, target.username),
 ]);
 const initiatorCards = rawInitiatorCards.filter(
-(c) => !c.special && !c.imageFile?.startsWith("album-mastery-"),
+(c) => !c.special && !c.imageFile?.startsWith("album-mastery-") && !c.id.startsWith("exclusive-"),
 );
 const targetCards = rawTargetCards.filter(
-(c) => !c.special && !c.imageFile?.startsWith("album-mastery-"),
+(c) => !c.special && !c.imageFile?.startsWith("album-mastery-") && !c.id.startsWith("exclusive-"),
 );
 const initiatorBalance = initBal.credits;
 const targetBalance = targBal.credits;
@@ -4372,7 +4372,7 @@ if (subcommand === "quicksell") {
           getCollection(interaction.user.id),
           getPlayerBalance(interaction.user.id, interaction.user.username),
         ]);
-        const cards = rawCards.filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
+        const cards = rawCards.filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-") && !c.id.startsWith("exclusive-"));
         return { cards, balance: bal.credits };
       };
 
@@ -4982,7 +4982,7 @@ async function start() {
     ) {
       const focusedOption = interaction.options.getFocused(true);
       const focused = focusedOption.value.trim().toLowerCase();
-      const allCards = (await getSortedCatalog()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-"));
+      const allCards = (await getSortedCatalog()).filter((c) => !c.special && !c.imageFile?.startsWith("album-mastery-") && !c.id.startsWith("exclusive-"));
       if (focusedOption.name === "album") {
         const selectedArtist = interaction.options.getString("artist")?.trim().toLowerCase();
         const filteredByArtist = selectedArtist
