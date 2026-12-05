@@ -3938,7 +3938,7 @@ if (subcommand === "trade") {
         }
         const lines = list.map((ex) => {
           const left = Math.max(0, ex.maxCopies - ex.mintedCount);
-          const stock = left === 0 ? "🔒 **SOLD OUT** (" + ex.maxCopies + "/" + ex.maxCopies + " pulled)" : "✨ **" + left + "/" + ex.maxCopies + " remaining**";
+          const stock = left === 0 ? "🔒 **All Pulled** (" + ex.maxCopies + "/" + ex.maxCopies + ")" : "✨ **" + left + "/" + ex.maxCopies + " remaining**";
           const claimTag = ex.userSerial ? " · ✅ You pulled **#" + ex.userSerial + "/" + ex.maxCopies + "**" : "";
           return "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + " (*" + ex.album + "*)
 ↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
