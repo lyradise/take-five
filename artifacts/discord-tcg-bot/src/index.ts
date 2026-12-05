@@ -21,6 +21,8 @@ import { starterCards } from "./data/cards";
 import { tcgCommand } from "./commands";
 import {
   addCreditsAdmin,
+  registerExclusiveCard,
+  getGlobalExclusivesStatus,
   buyFeaturedShopCard,
   buyShowcaseMat,
   createShowcaseMat,
@@ -72,7 +74,6 @@ import {
   adminRemoveCardFromPlayer,
   togglePlayerShowcaseStarPosition,
 } from "./store";
-import { registerExclusiveCard, getGlobalExclusivesStatus } from "./store";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {

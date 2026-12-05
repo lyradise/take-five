@@ -3173,3 +3173,43 @@ export async function registerExclusiveCard(
   }
   await db.execute(sql`INSERT INTO tcg_exclusives (card_id, group_id, max_copies, minted_count) VALUES (${cardId}, ${g}, ${maxCopies}, 0) ON CONFLICT (card_id) DO UPDATE SET max_copies = ${maxCopies}, group_id = ${g}`);
 }
+
+export async function getGlobalExclusivesStatus(discordUserId: string) {
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS tcg_exclusives (card_id TEXT PRIMARY KEY, group_id TEXT, max_copies INTEGER NOT NULL, minted_count INTEGER NOT NULL DEFAULT 0)`);
+  await db.execute(sql`ALTER TABLE tcg_exclusives ADD COLUMN IF NOT EXISTS group_id TEXT`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS tcg_exclusive_claims (card_id TEXT NOT NULL, discord_user_id TEXT NOT NULL, serial_number INTEGER NOT NULL, PRIMARY KEY (card_id, discord_user_id))`);
+  const res = await db.execute(sql`
+    SELECT e.card_id, COALESCE(e.group_id, e.card_id) AS group_id, e.max_copies, e.minted_count, c.song, c.artist, c.album
+    FROM tcg_exclusives e
+    JOIN tcg_cards c ON c.id = e.card_id
+    WHERE c.is_active = true
+    ORDER BY e.card_id ASC
+  `);
+  const claimsRes = await db.execute(sql`SELECT card_id, serial_number FROM tcg_exclusive_claims WHERE discord_user_id = ${discordUserId}`);
+  const claimMap = new Map<string, number>();
+  for (const cr of ((claimsRes as any).rows ?? claimsRes ?? [])) {
+    if (cr?.card_id) claimMap.set(String(cr.card_id), Number(cr.serial_number ?? 1));
+  }
+  const grouped = new Map<string, { cardId: string; song: string; artist: string; album: string; maxCopies: number; mintedCount: number; userSerial: number | null }>();
+  for (const r of ((res as any).rows ?? res ?? [])) {
+    if (!r?.card_id) continue;
+    const gid = String(r.group_id || r.card_id);
+    const cleanSong = String(r.song || "").replace(/\s*\(\d+\/\d+\)$/, "");
+    const existing = grouped.get(gid);
+    if (existing) {
+      existing.maxCopies += Number(r.max_copies || 0);
+      existing.mintedCount += Number(r.minted_count || 0);
+    } else {
+      grouped.set(gid, {
+        cardId: gid,
+        song: cleanSong,
+        artist: String(r.artist || ""),
+        album: String(r.album || ""),
+        maxCopies: Number(r.max_copies || 0),
+        mintedCount: Number(r.minted_count || 0),
+        userSerial: claimMap.get(gid) ?? null,
+      });
+    }
+  }
+  return Array.from(grouped.values()).sort((a, b) => a.maxCopies - b.maxCopies || a.artist.localeCompare(b.artist));
+}
