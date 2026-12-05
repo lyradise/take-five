@@ -72,6 +72,7 @@ import {
   adminRemoveCardFromPlayer,
   togglePlayerShowcaseStarPosition,
 } from "./store";
+import { registerExclusiveCard, getGlobalExclusivesStatus } from "./store";
 
 const token = process.env.DISCORD_TOKEN;
 if (!token) {
