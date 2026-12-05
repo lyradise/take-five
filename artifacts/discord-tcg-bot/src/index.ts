@@ -570,13 +570,12 @@ async function buildPackSpreadPayload(cards: MusicCard[], revealedCount = cards.
   const cardHeight = 420;
   const gap = 16;
   const totalWidth = cards.length * cardWidth + (cards.length - 1) * gap;
-  const backSvg = Buffer.from(`<svg width="${cardWidth}" height="${cardHeight}" xmlns="http://w3.org"><rect x="4" y="4" width="${cardWidth-8}" height="${cardHeight-8}" rx="20" fill="#181b26" stroke="#6c75a8" stroke-width="6"/><rect x="18" y="18" width="${cardWidth-36}" height="${cardHeight-36}" rx="12" fill="none" stroke="#6c75a8" stroke-opacity="0.35" stroke-width="2"/><text x="50%" y="52%" text-anchor="middle" fill="#8f98cc" font-family="sans-serif" font-size="64" font-weight="bold">?</text></svg>`);
-
+  const backBuffer = await sharp({ create: { width: cardWidth, height: cardHeight, channels: 4, background: { r: 24, g: 27, b: 38, alpha: 1 } } }).png().toBuffer();
   const resizedBuffers = await Promise.all(
     cards.map((card, idx) =>
       idx < revealedCount
         ? sharp(cardImagePath(card.imageFile)).resize(cardWidth, cardHeight, { fit: "cover" }).png().toBuffer()
-        : sharp(backSvg).png().toBuffer(),
+        : Promise.resolve(backBuffer),
     ),
   );
 
@@ -1161,7 +1160,7 @@ function buildMergeMenuView(
         await componentInteraction.deferUpdate();
         const result = await mergeAllCards(interaction.user.id);
         const unlockedMastery = await checkAndGrantAlbumMastery(interaction.user.id);
-        await announceMasteryUnlocks(interaction.channel, interaction.user.id, unlockedMastery);
+        
         if (result.totalMerges === 0) {
           await interaction.editReply({
             content:
@@ -3467,7 +3466,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       const initialSpread = await buildPackSpreadPayload(pack.cards, 1);
       let revealed = 1;
       const baseText = "Pack opened · " + pack.cost + " " + pack.currencyName + " spent · " + pack.credits + " " + pack.currencyName + " remaining" + (pack.nextRefillAt ? " · Next refill " + formatRefillTimer(pack.nextRefillAt) : "");
-      const getRow = (step) => step >= pack.cards.length ? [] : [new ActionRowBuilder().addComponents(
+      const getRow = (step: number) => step >= pack.cards.length ? [] : [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId("reveal-next").setLabel(`Reveal Next Card (${step + 1}/${pack.cards.length})`).setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId("reveal-all").setLabel("Reveal All").setStyle(ButtonStyle.Secondary)
       )];
@@ -3493,7 +3492,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
           const finalSpread = await buildPackSpreadPayload(pack.cards, pack.cards.length);
           await msg.edit({ content: baseText, embeds: finalSpread.embeds, files: finalSpread.files, attachments: [], components: [] }).catch(() => {});
         }
-        await announceMasteryUnlocks(interaction.channel, interaction.user.id, unlockedMastery);
+        
       });
       return;
       }
@@ -3706,7 +3705,7 @@ if (subcommand === "trade") {
       }
       if (subcommand === "completion") {
       const unlockedMastery = await checkAndGrantAlbumMastery(interaction.user.id);
-      await announceMasteryUnlocks(interaction.channel, interaction.user.id, unlockedMastery);
+      
       const albums = await getDetailedAlbumCompletion(interaction.user.id);
       if (albums.length === 0) {
         await interaction.editReply("No albums are available yet.");
@@ -4627,7 +4626,7 @@ if (subcommand === "shop") {
           const purchase = await buyFeaturedShopCard(interaction.user.id, interaction.user.username, chosenCardId);
           currentCredits = purchase.newBalance;
           const unlockedMastery = await checkAndGrantAlbumMastery(interaction.user.id);
-          await announceMasteryUnlocks(interaction.channel, interaction.user.id, unlockedMastery);
+          
           const updatedView = await buildShopView(false);
           await componentInteraction.update({
             content: "✅ You bought " + formatStars(5) + " " + purchase.purchasedCard.song + " — " + purchase.purchasedCard.artist + " for " + purchase.creditsSpent + " " + CURRENCY_NAME + "! Remaining balance: " + purchase.newBalance + " " + CURRENCY_NAME + ".",
