@@ -37,7 +37,7 @@ export const tcgCommand = new SlashCommandBuilder()
   .addSubcommand((subcommand) =>
     subcommand
       .setName("viewexclusives")
-      .setDescription("View all Global Exclusive cards and how many copies remain"),
+      .setDescription("View all exclusive cards and how many remain."),
   )
   .addSubcommand((subcommand) =>
     subcommand

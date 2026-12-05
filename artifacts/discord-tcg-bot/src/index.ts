@@ -5076,6 +5076,18 @@ async function start() {
   try {
     if (client.application) {
       await client.application.commands.create(tcgCommand.toJSON());
+      await client.application.commands.create({
+        name: "addexclusive",
+        default_member_permissions: "0",
+        description: "Admin Only: Add an Exclusive card (1/1 or 1/3, 0.3% pack drop)",
+        options: [
+          { name: "artist", type: 3, description: "Artist name", required: true },
+          { name: "album", type: 3, description: "Album name", required: true },
+          { name: "song", type: 3, description: "Song title", required: true },
+          { name: "cap", type: 4, description: "Global print limit (1/1 or 1/3)", required: true, choices: [{ name: "1/1 (1 copy total)", value: 1 }, { name: "1/3 (3 copies total)", value: 3 }] },
+          { name: "image", type: 11, description: "Card artwork (.png/.jpg/.webp)", required: true },
+        ],
+      } as any);
       console.info("Synced /tcg slash command with Discord.");
     }
   } catch (err) {
