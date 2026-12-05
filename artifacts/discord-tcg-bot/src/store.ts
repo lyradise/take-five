@@ -3176,6 +3176,7 @@ export async function registerExclusiveCard(
       });
   }
   await db.execute(sql`INSERT INTO tcg_exclusives (card_id, group_id, max_copies, minted_count) VALUES (${cardId}, ${g}, ${maxCopies}, 0) ON CONFLICT (card_id) DO UPDATE SET max_copies = ${maxCopies}, group_id = ${g}`);
+  invalidateActiveCardsCache();
 }
 
 export async function getGlobalExclusivesStatus(discordUserId: string) {

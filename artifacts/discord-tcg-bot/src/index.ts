@@ -3028,7 +3028,6 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
             await persistAssetFile(fileName, "cards", stampedBuf);
             await registerExclusiveCard(copyId, 1, baseSlug, { name: copyName, artist, album, song: copyName, description: `Global Exclusive (${serial}/${cap})`, imageFile: fileName });
           }
-          invalidateActiveCardsCache();
           return interaction.editReply(`✅ Added Global Exclusive **${song}** (*${artist}*) with a **1/${cap}** print cap (0.3% pack drop, 50-credit quicksell).`);
         } catch (err: any) {
           return interaction.editReply("❌ " + (err?.message || "Failed to add exclusive card."));
