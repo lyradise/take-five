@@ -922,12 +922,15 @@ export async function openPack(discordUserId: string, username: string) {
       .where(eq(tcgPlayers.discordUserId, discordUserId))
       .returning({ credits: tcgPlayers.credits });
       if (Math.random() < 0.003 && pack.length > 0) {
-        const exRes = await transaction.execute(sql`SELECT e.card_id, COALESCE(e.group_id, e.card_id) AS group_id, e.max_copies, e.minted_count, c.name, c.artist, c.album, c.song, c.description, c.stars, c.image_file FROM tcg_exclusives e JOIN tcg_cards c ON c.id = e.card_id WHERE e.minted_count < e.max_copies AND c.is_active = true AND NOT EXISTS (SELECT 1 FROM tcg_exclusive_claims cl WHERE cl.card_id = COALESCE(e.group_id, e.card_id) AND cl.discord_user_id = ${discordUserId}) ORDER BY RANDOM() LIMIT 1 FOR UPDATE OF e`);
-        const exRow = (exRes as any).rows?.[0];
+        const grpRes = await transaction.execute(sql`SELECT COALESCE(e.group_id, e.card_id) AS group_id FROM tcg_exclusives e JOIN tcg_cards c ON c.id = e.card_id WHERE e.minted_count < e.max_copies AND c.is_active = true AND NOT EXISTS (SELECT 1 FROM tcg_exclusive_claims cl WHERE cl.card_id = COALESCE(e.group_id, e.card_id) AND cl.discord_user_id = ${discordUserId}) GROUP BY COALESCE(e.group_id, e.card_id) ORDER BY RANDOM() LIMIT 1`);
+        const pickedGroup = (grpRes as any).rows?.[0]?.group_id;
+        const exRes = pickedGroup ? await transaction.execute(sql`SELECT e.card_id, COALESCE(e.group_id, e.card_id) AS group_id, e.max_copies, e.minted_count, c.name, c.artist, c.album, c.song, c.description, c.stars, c.image_file FROM tcg_exclusives e JOIN tcg_cards c ON c.id = e.card_id WHERE COALESCE(e.group_id, e.card_id) = ${pickedGroup} AND e.minted_count < e.max_copies AND c.is_active = true ORDER BY e.card_id ASC LIMIT 1 FOR UPDATE OF e`) : null;
+        const exRow = (exRes as any)?.rows?.[0];
         if (exRow) {
-          const serial = Number(exRow.minted_count) + 1;
-          await transaction.execute(sql`UPDATE tcg_exclusives SET minted_count = ${serial} WHERE card_id = ${exRow.card_id}`);
-          await transaction.execute(sql`INSERT INTO tcg_exclusive_claims (card_id, discord_user_id, serial_number) VALUES (${exRow.group_id}, ${discordUserId}, ${serial})`);
+          const serialMatch = String(exRow.card_id).match(/-(d+)$/);
+          const claimSerial = serialMatch ? Number(serialMatch[1]) : 1;
+          await transaction.execute(sql`UPDATE tcg_exclusives SET minted_count = minted_count + 1 WHERE card_id = ${exRow.card_id}`);
+          await transaction.execute(sql`INSERT INTO tcg_exclusive_claims (card_id, discord_user_id, serial_number) VALUES (${exRow.group_id}, ${discordUserId}, ${claimSerial})`);
           pack[pack.length - 1] = { id: exRow.card_id, name: exRow.name, artist: exRow.artist, album: exRow.album, song: exRow.song, description: exRow.description, stars: 0, imageFile: exRow.image_file, special: false };
         }
       }
