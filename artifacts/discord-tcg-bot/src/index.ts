@@ -3962,15 +3962,12 @@ if (subcommand === "trade") {
           const left = Math.max(0, ex.maxCopies - ex.mintedCount);
           const stock = left === 0 ? "🔒 **All Pulled** (" + ex.maxCopies + "/" + ex.maxCopies + ")" : "✨ **" + left + "/" + ex.maxCopies + " remaining**";
           const claimTag = ex.userSerial ? " · ✅ You pulled **#" + ex.userSerial + "/" + ex.maxCopies + "**" : "";
-          return "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + " (*" + ex.album + "*)
-↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
+          return "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + " (*" + ex.album + "*)\n↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
         });
         const embed = new EmbedBuilder()
           .setColor(0xd4af37)
           .setTitle("<:exclusive:1578610579042471936> Global Exclusives (0.3% Pack Drop)")
-          .setDescription(lines.join("
-
-"));
+          .setDescription(lines.join("\n\n"));
         await interaction.editReply({ embeds: [embed] });
         return;
       }
