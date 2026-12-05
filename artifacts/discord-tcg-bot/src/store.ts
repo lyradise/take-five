@@ -374,6 +374,7 @@ export async function initializeGameData(): Promise<void> {
     )
   `);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS tcg_exclusives (card_id TEXT PRIMARY KEY, max_copies INTEGER NOT NULL, minted_count INTEGER NOT NULL DEFAULT 0)`);
+  await db.execute(sql`ALTER TABLE tcg_exclusives ADD COLUMN IF NOT EXISTS group_id TEXT`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS tcg_exclusive_claims (card_id TEXT NOT NULL, discord_user_id TEXT NOT NULL, serial_number INTEGER NOT NULL, PRIMARY KEY (card_id, discord_user_id))`);
   await restorePersistedAssets();
 
@@ -921,13 +922,13 @@ export async function openPack(discordUserId: string, username: string) {
       .where(eq(tcgPlayers.discordUserId, discordUserId))
       .returning({ credits: tcgPlayers.credits });
       if (Math.random() < 0.003 && pack.length > 0) {
-        const exRes = await transaction.execute(sql`SELECT e.card_id, e.max_copies, e.minted_count, c.name, c.artist, c.album, c.song, c.description, c.stars, c.image_file FROM tcg_exclusives e JOIN tcg_cards c ON c.id = e.card_id WHERE e.minted_count < e.max_copies AND c.is_active = true AND NOT EXISTS (SELECT 1 FROM tcg_exclusive_claims cl WHERE cl.card_id = e.card_id AND cl.discord_user_id = ${discordUserId}) ORDER BY RANDOM() LIMIT 1 FOR UPDATE OF e`);
+        const exRes = await transaction.execute(sql`SELECT e.card_id, COALESCE(e.group_id, e.card_id) AS group_id, e.max_copies, e.minted_count, c.name, c.artist, c.album, c.song, c.description, c.stars, c.image_file FROM tcg_exclusives e JOIN tcg_cards c ON c.id = e.card_id WHERE e.minted_count < e.max_copies AND c.is_active = true AND NOT EXISTS (SELECT 1 FROM tcg_exclusive_claims cl WHERE cl.card_id = COALESCE(e.group_id, e.card_id) AND cl.discord_user_id = ${discordUserId}) ORDER BY RANDOM() LIMIT 1 FOR UPDATE OF e`);
         const exRow = (exRes as any).rows?.[0];
         if (exRow) {
           const serial = Number(exRow.minted_count) + 1;
           await transaction.execute(sql`UPDATE tcg_exclusives SET minted_count = ${serial} WHERE card_id = ${exRow.card_id}`);
-          await transaction.execute(sql`INSERT INTO tcg_exclusive_claims (card_id, discord_user_id, serial_number) VALUES (${exRow.card_id}, ${discordUserId}, ${serial})`);
-          pack[pack.length - 1] = { id: exRow.card_id, name: exRow.name, artist: exRow.artist, album: exRow.album, song: `${exRow.song} [EXCLUSIVE #${serial}/${exRow.max_copies}]`, description: exRow.description, stars: 0, imageFile: exRow.image_file, special: false };
+          await transaction.execute(sql`INSERT INTO tcg_exclusive_claims (card_id, discord_user_id, serial_number) VALUES (${exRow.group_id}, ${discordUserId}, ${serial})`);
+          pack[pack.length - 1] = { id: exRow.card_id, name: exRow.name, artist: exRow.artist, album: exRow.album, song: exRow.song, description: exRow.description, stars: 0, imageFile: exRow.image_file, special: false };
         }
       }
       for (const card of pack) {
@@ -3132,17 +3133,11 @@ export async function quicksellBulk(discordUserId: string, username: string, mod
   });
 }
 
-export async function registerExclusiveCard(cardId: string, maxCopies: number): Promise<void> { await db.execute(sql`INSERT INTO tcg_exclusives (card_id, max_copies, minted_count) VALUES (${cardId}, ${maxCopies}, 0) ON CONFLICT (card_id) DO UPDATE SET max_copies = ${maxCopies}`); }
+export async function registerExclusiveCard(cardId: string, maxCopies: number, groupId?: string): Promise<void> { const g = groupId || cardId; await db.execute(sql`INSERT INTO tcg_exclusives (card_id, group_id, max_copies, minted_count) VALUES (${cardId}, ${g}, ${maxCopies}, 0) ON CONFLICT (card_id) DO UPDATE SET max_copies = ${maxCopies}, group_id = ${g}`); }
 
 export async function getGlobalExclusivesStatus(discordUserId: string) {
   const res = await db.execute(sql`
-    SELECT e.card_id, e.max_copies, e.minted_count, c.song, c.artist, c.album,
-           cl.serial_number AS user_serial
-    FROM tcg_exclusives e
-    JOIN tcg_cards c ON c.id = e.card_id
-    LEFT JOIN tcg_exclusive_claims cl ON cl.card_id = e.card_id AND cl.discord_user_id = ${discordUserId}
-    WHERE c.is_active = true
-    ORDER BY e.max_copies ASC, c.artist ASC, c.song ASC
+    SELECT COALESCE(e.group_id, e.card_id) AS card_id, SUM(e.max_copies)::int AS max_copies, SUM(e.minted_count)::int AS minted_count, MIN(c.song) AS song, MIN(c.artist) AS artist, MIN(c.album) AS album, MAX(cl.serial_number) AS user_serial FROM tcg_exclusives e JOIN tcg_cards c ON c.id = e.card_id LEFT JOIN tcg_exclusive_claims cl ON cl.card_id = COALESCE(e.group_id, e.card_id) AND cl.discord_user_id = ${discordUserId} WHERE c.is_active = true GROUP BY COALESCE(e.group_id, e.card_id) ORDER BY SUM(e.max_copies) ASC, MIN(c.artist) ASC, MIN(c.song) ASC
   `);
   return ((res as any).rows ?? []).map((r: any) => ({
     cardId: String(r.card_id),
