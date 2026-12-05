@@ -927,7 +927,7 @@ export async function openPack(discordUserId: string, username: string) {
         const exRes = pickedGroup ? await transaction.execute(sql`SELECT e.card_id, COALESCE(e.group_id, e.card_id) AS group_id, e.max_copies, e.minted_count, c.name, c.artist, c.album, c.song, c.description, c.stars, c.image_file FROM tcg_exclusives e JOIN tcg_cards c ON c.id = e.card_id WHERE COALESCE(e.group_id, e.card_id) = ${pickedGroup} AND e.minted_count < e.max_copies AND c.is_active = true ORDER BY e.card_id ASC LIMIT 1 FOR UPDATE OF e`) : null;
         const exRow = (exRes as any)?.rows?.[0];
         if (exRow) {
-          const serialMatch = String(exRow.card_id).match(/-(d+)$/);
+          const serialMatch = String(exRow.card_id).match(/-([0-9]+)$/);
           const claimSerial = serialMatch ? Number(serialMatch[1]) : 1;
           await transaction.execute(sql`UPDATE tcg_exclusives SET minted_count = minted_count + 1 WHERE card_id = ${exRow.card_id}`);
           await transaction.execute(sql`INSERT INTO tcg_exclusive_claims (card_id, discord_user_id, serial_number) VALUES (${exRow.group_id}, ${discordUserId}, ${claimSerial})`);
