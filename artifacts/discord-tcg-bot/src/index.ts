@@ -3473,8 +3473,9 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
       await interaction.editReply({ content: baseText, embeds: initialSpread.embeds, files: initialSpread.files, components: getRow(1) });
       const msg = await interaction.fetchReply();
       let isFlipping = false;
-      const collector = msg.createMessageComponentCollector({ componentType: ComponentType.Button, time: 120_000 });
+      const collector = msg.createMessageComponentCollector({ time: 120_000 });
       collector.on("collect", async (btn) => {
+        if (!btn.isButton()) return;
         if (btn.user.id !== interaction.user.id) return btn.reply({ content: "❌ Only the person who opened this pack can reveal its cards.", ephemeral: true });
         if (isFlipping) return btn.deferUpdate().catch(() => {});
         isFlipping = true;
