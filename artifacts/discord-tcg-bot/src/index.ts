@@ -3968,12 +3968,12 @@ if (subcommand === "trade") {
             return pointer + "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + "\n↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
           });
           const featured = list[selectedIdx];
-          const files = [];
+          const files: AttachmentBuilder[] = [];
           const embed = new EmbedBuilder()
             .setColor(0xd4af37)
             .setTitle("<:exclusive:1578610579042471936> Global Exclusives (0.3% Pack Drop)")
             .setDescription(lines.join("\n\n"));
-          if (featured?.imageFile) {
+          if (featured?.imageFile && require("node:fs").existsSync(cardImagePath(featured.imageFile))) {
             const attName = "exclusive-preview-" + selectedIdx + ".png";
             files.push(new AttachmentBuilder(cardImagePath(featured.imageFile), { name: attName }));
             embed.setImage("attachment://" + attName);
