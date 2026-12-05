@@ -3958,17 +3958,54 @@ if (subcommand === "trade") {
           await interaction.editReply("No Global Exclusive cards have been released yet.");
           return;
         }
-        const lines = list.map((ex) => {
-          const left = Math.max(0, ex.maxCopies - ex.mintedCount);
-          const stock = left === 0 ? "🔒 **All Pulled** (" + ex.maxCopies + "/" + ex.maxCopies + ")" : "✨ **" + left + "/" + ex.maxCopies + " remaining**";
-          const claimTag = ex.userSerial ? " · ✅ You pulled **#" + ex.userSerial + "/" + ex.maxCopies + "**" : "";
-          return "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + "\n↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
-        });
-        const embed = new EmbedBuilder()
-          .setColor(0xd4af37)
-          .setTitle("<:exclusive:1578610579042471936> Global Exclusives (0.3% Pack Drop)")
-          .setDescription(lines.join("\n\n"));
-        await interaction.editReply({ embeds: [embed] });
+        let selectedIdx = 0;
+        const renderExclusives = (disabled = false) => {
+          const lines = list.map((ex, i) => {
+            const left = Math.max(0, ex.maxCopies - ex.mintedCount);
+            const stock = left === 0 ? "🔒 **All Pulled** (" + ex.maxCopies + "/" + ex.maxCopies + ")" : "✨ **" + left + "/" + ex.maxCopies + " remaining**";
+            const claimTag = ex.userSerial ? " · ✅ You pulled **#" + ex.userSerial + "/" + ex.maxCopies + "**" : "";
+            const pointer = i === selectedIdx ? "▶ " : "";
+            return pointer + "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + "\n↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
+          });
+          const featured = list[selectedIdx];
+          const files = [];
+          const embed = new EmbedBuilder()
+            .setColor(0xd4af37)
+            .setTitle("<:exclusive:1578610579042471936> Global Exclusives (0.3% Pack Drop)")
+            .setDescription(lines.join("\n\n"));
+          if (featured?.imageFile) {
+            const attName = "exclusive-preview-" + selectedIdx + ".png";
+            files.push(new AttachmentBuilder(cardImagePath(featured.imageFile), { name: attName }));
+            embed.setImage("attachment://" + attName);
+          }
+          const components = list.length > 1
+            ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+                new StringSelectMenuBuilder()
+                  .setCustomId("exclusive-preview-select")
+                  .setPlaceholder("Preview another Exclusive card")
+                  .setDisabled(disabled)
+                  .addOptions(list.map((ex, i) => ({
+                    label: ex.song + " — " + ex.artist,
+                    description: "Print: 1/" + ex.maxCopies,
+                    value: String(i),
+                    default: i === selectedIdx,
+                  })))
+              )]
+            : [];
+          return { embeds: [embed], files, attachments: [], components };
+        };
+        await interaction.editReply(renderExclusives(false));
+        if (list.length > 1) {
+          const msg = await interaction.fetchReply();
+          const collector = msg.createMessageComponentCollector({ time: 120_000 });
+          collector.on("collect", async (sel) => {
+            if (!sel.isStringSelectMenu()) return;
+            if (sel.user.id !== interaction.user.id) return sel.reply({ content: "❌ Only the person who ran this command can switch previews.", ephemeral: true });
+            selectedIdx = Number(sel.values[0]) || 0;
+            await sel.update(renderExclusives(false));
+          });
+          collector.on("end", () => { msg.edit(renderExclusives(true)).catch(() => {}); });
+        }
         return;
       }
       if (subcommand === "rates") {
@@ -3998,6 +4035,11 @@ if (subcommand === "trade") {
               formatCompactStars(4) + " **1.68%**\n" +
               formatCompactStars(5) + " **0.33%**",
             inline: true,
+          },
+          {
+            name: "<:exclusive:1578610579042471936> Global Exclusives",
+            value: "**0.3%** chance per pack · Limited **1/1** & **1/3** global prints · Quicksells for **50** " + CURRENCY_NAME,
+            inline: false,
           },
           {
             name: "Per-Pack Odds (5 Cards)",

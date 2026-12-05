@@ -3181,7 +3181,7 @@ export async function getGlobalExclusivesStatus(discordUserId: string) {
   await db.execute(sql`ALTER TABLE tcg_exclusives ADD COLUMN IF NOT EXISTS group_id TEXT`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS tcg_exclusive_claims (card_id TEXT NOT NULL, discord_user_id TEXT NOT NULL, serial_number INTEGER NOT NULL, PRIMARY KEY (card_id, discord_user_id))`);
   const res = await db.execute(sql`
-    SELECT e.card_id, COALESCE(e.group_id, e.card_id) AS group_id, e.max_copies, e.minted_count, c.song, c.artist, c.album
+    SELECT e.card_id, COALESCE(e.group_id, e.card_id) AS group_id, e.max_copies, e.minted_count, c.song, c.artist, c.album, c.image_file
     FROM tcg_exclusives e
     JOIN tcg_cards c ON c.id = e.card_id
     WHERE c.is_active = true
@@ -3192,7 +3192,7 @@ export async function getGlobalExclusivesStatus(discordUserId: string) {
   for (const cr of ((claimsRes as any).rows ?? claimsRes ?? [])) {
     if (cr?.card_id) claimMap.set(String(cr.card_id), Number(cr.serial_number ?? 1));
   }
-  const grouped = new Map<string, { cardId: string; song: string; artist: string; album: string; maxCopies: number; mintedCount: number; userSerial: number | null }>();
+  const grouped = new Map<string, { cardId: string; song: string; artist: string; album: string; imageFile: string; maxCopies: number; mintedCount: number; userSerial: number | null }>();
   for (const r of ((res as any).rows ?? res ?? [])) {
     if (!r?.card_id) continue;
     const gid = String(r.group_id || r.card_id);
@@ -3207,6 +3207,7 @@ export async function getGlobalExclusivesStatus(discordUserId: string) {
         song: cleanSong,
         artist: String(r.artist || ""),
         album: String(r.album || ""),
+        imageFile: String(r.image_file || ""),
         maxCopies: Number(r.max_copies || 0),
         mintedCount: Number(r.minted_count || 0),
         userSerial: claimMap.get(gid) ?? null,
