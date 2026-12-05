@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import { fileURLToPath } from "node:url";
 process.env.FONTCONFIG_FILE = fileURLToPath(new URL("../assets/fonts/fonts.conf", import.meta.url));
@@ -3973,7 +3974,7 @@ if (subcommand === "trade") {
             .setColor(0xd4af37)
             .setTitle("<:exclusive:1578610579042471936> Global Exclusives (0.3% Pack Drop)")
             .setDescription(lines.join("\n\n"));
-          if (featured?.imageFile && require("node:fs").existsSync(cardImagePath(featured.imageFile))) {
+          if (featured?.imageFile && existsSync(cardImagePath(featured.imageFile))) {
             const attName = "exclusive-preview-" + selectedIdx + ".png";
             files.push(new AttachmentBuilder(cardImagePath(featured.imageFile), { name: attName }));
             embed.setImage("attachment://" + attName);
