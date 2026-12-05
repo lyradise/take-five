@@ -3133,3 +3133,24 @@ export async function quicksellBulk(discordUserId: string, username: string, mod
 }
 
 export async function registerExclusiveCard(cardId: string, maxCopies: number): Promise<void> { await db.execute(sql`INSERT INTO tcg_exclusives (card_id, max_copies, minted_count) VALUES (${cardId}, ${maxCopies}, 0) ON CONFLICT (card_id) DO UPDATE SET max_copies = ${maxCopies}`); }
+
+export async function getGlobalExclusivesStatus(discordUserId: string) {
+  const res = await db.execute(sql`
+    SELECT e.card_id, e.max_copies, e.minted_count, c.song, c.artist, c.album,
+           cl.serial_number AS user_serial
+    FROM tcg_exclusives e
+    JOIN tcg_cards c ON c.id = e.card_id
+    LEFT JOIN tcg_exclusive_claims cl ON cl.card_id = e.card_id AND cl.discord_user_id = ${discordUserId}
+    WHERE c.is_active = true
+    ORDER BY e.max_copies ASC, c.artist ASC, c.song ASC
+  `);
+  return ((res as any).rows ?? []).map((r: any) => ({
+    cardId: String(r.card_id),
+    song: String(r.song),
+    artist: String(r.artist),
+    album: String(r.album),
+    maxCopies: Number(r.max_copies),
+    mintedCount: Number(r.minted_count),
+    userSerial: r.user_serial != null ? Number(r.user_serial) : null,
+  }));
+}

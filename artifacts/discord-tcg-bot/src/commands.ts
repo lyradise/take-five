@@ -36,6 +36,11 @@ export const tcgCommand = new SlashCommandBuilder()
   )
   .addSubcommand((subcommand) =>
     subcommand
+      .setName("viewexclusives")
+      .setDescription("View all Global Exclusive cards and how many copies remain"),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
       .setName("rates")
       .setDescription("View card pull rates and pack odds"),
   )

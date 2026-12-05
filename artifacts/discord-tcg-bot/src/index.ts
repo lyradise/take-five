@@ -1,4 +1,4 @@
-import { registerExclusiveCard, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { registerExclusiveCard, getGlobalExclusivesStatus, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import { fileURLToPath } from "node:url";
 process.env.FONTCONFIG_FILE = fileURLToPath(new URL("../assets/fonts/fonts.conf", import.meta.url));
 import sharp from "sharp";
@@ -3468,6 +3468,7 @@ async function handleInteraction(interaction: ChatInputCommandInteraction) {
           subcommand !== "completion" &&
           subcommand !== "rates" &&
           subcommand !== "catalog" &&
+          subcommand !== "viewexclusives" &&
           subcommand !== "shop" &&
           subcommand !== "quicksell" &&
           subcommand !== "showcase",
@@ -3929,6 +3930,28 @@ if (subcommand === "trade") {
 
       return;
     }
+            if (subcommand === "viewexclusives") {
+        const list = await getGlobalExclusivesStatus(interaction.user.id);
+        if (list.length === 0) {
+          await interaction.editReply("No Global Exclusive cards have been released yet.");
+          return;
+        }
+        const lines = list.map((ex) => {
+          const left = Math.max(0, ex.maxCopies - ex.mintedCount);
+          const stock = left === 0 ? "🔒 **SOLD OUT** (" + ex.maxCopies + "/" + ex.maxCopies + " pulled)" : "✨ **" + left + "/" + ex.maxCopies + " remaining**";
+          const claimTag = ex.userSerial ? " · ✅ You pulled **#" + ex.userSerial + "/" + ex.maxCopies + "**" : "";
+          return "<:exclusive:1578610579042471936> **" + ex.song + "** — " + ex.artist + " (*" + ex.album + "*)
+↳ Print: **1/" + ex.maxCopies + "** · " + stock + claimTag;
+        });
+        const embed = new EmbedBuilder()
+          .setColor(0xd4af37)
+          .setTitle("<:exclusive:1578610579042471936> Global Exclusives (0.3% Pack Drop)")
+          .setDescription(lines.join("
+
+"));
+        await interaction.editReply({ embeds: [embed] });
+        return;
+      }
       if (subcommand === "rates") {
       const embed = new EmbedBuilder()
         .setColor(0xf7d560)
@@ -4689,7 +4712,7 @@ if (subcommand === "shop") {
       ]);
 
       const catalog = allCatalog.filter((c) => {
-        if (c.special || c.imageFile?.startsWith("album-mastery-")) return false;
+        if (c.special || c.imageFile?.startsWith("album-mastery-") || c.id.startsWith("exclusive-")) return false;
         const matchesArtist =
           !artistFilter ||
           c.artist.toLowerCase() === artistFilter.toLowerCase() ||
