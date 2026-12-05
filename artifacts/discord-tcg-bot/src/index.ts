@@ -1,4 +1,4 @@
-import { registerExclusiveCard, getGlobalExclusivesStatus, ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
+import { ModalBuilder, TextInputBuilder, TextInputStyle } from "discord.js";
 import { fileURLToPath } from "node:url";
 process.env.FONTCONFIG_FILE = fileURLToPath(new URL("../assets/fonts/fonts.conf", import.meta.url));
 import sharp from "sharp";
